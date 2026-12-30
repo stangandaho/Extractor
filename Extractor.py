@@ -48,7 +48,7 @@ class Extractor:
         # initialize plugin directory
         self.plugin_dir = os.path.dirname(__file__)
         # initialize locale
-        locale = QSettings().value('locale/userLocale')[0:2]
+        locale = (QSettings().value('locale/userLocale') or 'en')[0:2]
         locale_path = os.path.join(
             self.plugin_dir,
             'i18n',
@@ -66,6 +66,7 @@ class Extractor:
         # Check if plugin was started the first time in current QGIS session
         # Must be set in initGui() to survive plugin reloads
         self.first_start = None
+        self.dlg = None
 
     # noinspection PyMethodMayBeStatic
     def tr(self, message):
@@ -173,6 +174,10 @@ class Extractor:
 
     def unload(self):
         """Removes the plugin menu item and icon from QGIS GUI."""
+        if self.dlg is not None:
+            self.dlg.shutdown()
+            self.dlg.deleteLater()
+            self.dlg = None
         for action in self.actions:
             self.iface.removePluginRasterMenu(
                 self.tr(u'&Extractor'),
@@ -187,14 +192,9 @@ class Extractor:
         # Only create GUI ONCE in callback, so that it will only load when the plugin is started
         if self.first_start == True:
             self.first_start = False
-            self.dlg = ExtractorDialog()
+            self.dlg = ExtractorDialog(self.iface.mainWindow(), self.iface)
 
-        # show the dialog
+        # Not modal: QGIS can be used while the dialog is open
         self.dlg.show()
-        # Run the dialog event loop
-        result = self.dlg.exec_()
-        # See if OK was pressed
-        if result:
-            # Do something useful here - delete the line containing pass and
-            # substitute with your code.
-            pass
+        self.dlg.raise_()
+        self.dlg.activateWindow()

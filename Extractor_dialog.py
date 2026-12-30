@@ -23,864 +23,449 @@
 """
 
 import os
-from qgis.PyQt import uic, QtWidgets
-## my own import
-from qgis.gui import QgsFileWidget, QgsCheckableComboBox
-from qgis.core import QgsVectorLayer, QgsRasterLayer, QgsProject
-from qgis.utils import iface
 
-from PyQt5.QtCore import Qt
-from osgeo import gdal, ogr, osr
+from osgeo import ogr
+from qgis.core import (
+    QgsApplication,
+    QgsCsException,
+    QgsProject,
+    QgsRasterLayer,
+    QgsReferencedRectangle,
+    QgsVectorLayer,
+)
+from qgis.gui import QgsFileWidget
+from qgis.PyQt import QtWidgets, uic
+from qgis.PyQt.QtCore import Qt, QTimer
+from qgis.PyQt.QtGui import QColor, QPalette
 
-import pandas as pd
-import numpy as np
-from .src.Zonal_stats import zonal_data, groupby_agg
+from .src import fonts
 from .src.AddDelim import Delim
-from .src.DialogMessage import (missed_raster_vector, missed_raster_path, missed_vector_path, Unoverlable,
-not_point, not_polygon, not_line, empty_folder, no_folder, is_directory, no_stat)
-# Declare file path and extension
-file_path = folder_path = ""
-rast_ext = ('.tif', '.TIF', '.TIFF', '.tiff')
-### Pandas model ###
+from .src.DialogMessage import confirm, icon, message, report_skipped
+from .src.extraction import STATS, ExtractionError, extract, list_rasters
+from .src.gee.expressions import REDUCERS
+from .src.gee.panel import EarthEnginePanel
 from .src.PandasModel import PandasModel
+from .src.tasks import WorkTask, store_frames
 
-# Loads .ui file that PyQt can populate from Qt Designer
-FORM_CLASS, _ = uic.loadUiType(os.path.join(
-    os.path.dirname(__file__), 'Extractor_dialog_base.ui'))
+FORM_CLASS, _ = uic.loadUiType(os.path.join(os.path.dirname(__file__), 'Extractor_dialog_base.ui'))
+
+MANY_PIXELS = 5000000
+VECTOR_TYPES = [None, 'Line', 'Point', 'Polygon']  # same order as the VectorType list
+
 
 class ExtractorDialog(QtWidgets.QDialog, FORM_CLASS):
-    def __init__(self, parent=None):
-        """Constructor."""
-        super(ExtractorDialog, self).__init__(parent)
-        # Set up the user interface from Designer through FORM_CLASS.
-        # After self.setupUi() you can access any designer object by doing
-        # self.<objectname>, and you can use autoconnect slots - see
-        # http://qt-project.org/doc/qt-4.8/designer-using-a-ui-file.html
-        # #widgets-and-dialogs-with-auto-connect
+    def __init__(self, parent=None, iface=None):
+        super().__init__(parent)
         self.setupUi(self)
-        self.setWindowFlags(Qt.WindowMinimizeButtonHint | Qt.WindowMaximizeButtonHint | Qt.WindowCloseButtonHint)
-        qgis_font = iface.mainWindow().font() 
-        self.setFont(qgis_font)
-        ## set diferent path acess
-        self.SingleRasterCheck.stateChanged.connect(lambda: self.PathToFile.setEnabled(self.SingleRasterCheck.isChecked()))
-        self.MultipleRasterCheck.stateChanged.connect(lambda: self.PathToFile.setEnabled(self.MultipleRasterCheck.isChecked()))
-        self.SingleRasterCheck.stateChanged.connect(self.path_to_file)
-        self.MultipleRasterCheck.stateChanged.connect(self.path_to_file)
-        self.PathToFile = self.findChild(QgsFileWidget, 'PathToFile')
-        self.PathToFile.fileChanged.connect(lambda: self.path_to_file(self.PathToFile))
+        self.iface = iface
+        self.setWindowFlags(
+            Qt.WindowType.Window
+            | Qt.WindowType.WindowMinimizeButtonHint
+            | Qt.WindowType.WindowMaximizeButtonHint
+            | Qt.WindowType.WindowCloseButtonHint
+        )
+        if parent is not None:
+            self.setFont(parent.font())
+        fonts.apply(self)
+        self.set_icons()
+        self.task = None
+        self.saving = None
+        self.store = None
+        self.earth_engine = None
 
-        # Create the table view based on QTableView widget named RasterTableView
-        self.raster_table_view = self.findChild(QtWidgets.QTableView, 'RasterTableView')
-        # Create the extract button
-        self.Extract.clicked.connect(self.display_raster_data)
-        self.Extract.clicked.connect(self.path_to_file)
-        self.Extract.clicked.connect(self.handle_shp_feature_type_error)
-
-        ## CLEAR TABLE VIEW
-        self.Clear = self.findChild(QtWidgets.QPushButton, 'ClearRasterTable')
-        self.Clear.clicked.connect(self.clear_raster_table)
-        # Store the original data in a variable
-        self.originalDataFrame = pd.DataFrame()
-        # Load the original data into the table view when the application starts
-        model = PandasModel(self.originalDataFrame)
-        self.raster_table_view.setModel(model)
-        ## SAVE TABLE
-        self.Save = self.findChild(QtWidgets.QPushButton, 'SaveRasterTable')
-        self.Save.clicked.connect(self.save_raster_table)
-        self.Extract.clicked.connect(self.enableSave)
-        self.Clear.clicked.connect(self.unableSave)
-
-        ## VECTOR FILE CHOICE
-        self.PathToVectorFile = self.findChild(QgsFileWidget, 'PathToVectorFile')
-        self.PathToVectorFile.setVisible(False)
-        self.VectorType.currentIndexChanged.connect(self.selectVectorFile)
-        #
-        self.PathToVectorFile.setStorageMode(QgsFileWidget.GetFile)
-        self.PathToVectorFile.fileChanged.connect(lambda: self.vector_file_path(self.PathToVectorFile))
-        self.PathToVectorFile.fileChanged.connect(self.field_name)
-        ## VECTOR FIELD CHOICE
-        self.FieldName = self.findChild(QtWidgets.QComboBox, 'FieldName')
-        self.FieldName.setVisible(False)
-        self.FieldName.currentIndexChanged.connect(self.field_chosen)
-        ## WHOLE DATA OR STAT
-        self.WholeOrStat = self.findChild(QtWidgets.QComboBox, 'WholeOrStat')
-        self.WholeOrStat.setVisible(False)
-        self.VectorType.currentIndexChanged.connect(self.whole_or_stat)
-        self.MultipleRasterCheck.stateChanged.connect(self.remove_whole_or_stat)
-        ## STATS CHOSEN
-        StatsChoice = self.findChild(QgsCheckableComboBox, "StatsChoice")
-        StatsChoice.currentIndexChanged.connect(self.stats_chosen)
-        StatsChoice.setSeparator("  ")
-        StatsChoice.setVisible(False)
-        self.WholeOrStat.currentIndexChanged.connect(self.stat_choice)
-        self.MultipleRasterCheck.stateChanged.connect(self.stat_choice)
-        self.VectorType.currentIndexChanged.connect(self.stat_choice)
-        self.Extract.clicked.connect(self.stats_chosen)
-        # ADD TO LAYER
-        AddToLayer = self.findChild(QtWidgets.QPushButton, 'AddToLayer')
-        AddToLayer.clicked.connect(self.add_to_layer)
-        ## PROGRESS BAR
+        for check in (self.SingleRasterCheck, self.MultipleRasterCheck):
+            check.setPalette(QPalette(QColor(203, 203, 203)))
+        self.SingleRasterCheck.toggled.connect(self.raster_mode_changed)
+        self.MultipleRasterCheck.toggled.connect(self.raster_mode_changed)
+        self.PathToVectorFile.setStorageMode(QgsFileWidget.StorageMode.GetFile)
+        self.PathToVectorFile.fileChanged.connect(self.vector_changed)
+        self.VectorType.currentIndexChanged.connect(self.update_options)
+        self.WholeOrStat.currentIndexChanged.connect(self.update_options)
+        # uic does not load the items of this widget
+        self.StatsChoice.setSeparator("  ")
+        self.set_stats(STATS)
+        self.Extract.clicked.connect(self.start_or_cancel)
+        self.AddToLayer.clicked.connect(self.add_to_layer)
+        self.LocalSource.toggled.connect(self.source_changed)
+        self.SaveRasterTable.clicked.connect(self.save_raster_table)
+        self.ClearRasterTable.clicked.connect(self.clear_raster_table)
+        self.RasterTableView.setModel(PandasModel())
         self.extraction_progress.setVisible(False)
-        self.extraction_progress.setStyleSheet("QProgressBar::chunk { background-color: #007805; color: #ffe423;}"
-                                               "QProgressBar { background-color: #7b7b7b; color: white; text-align: 'center'; \
-                                               font-weight: bold;}; border-radius:50px 50px;")
+        self.update_options()
 
-    
-    ## ADD RASTER AND OR VECTOR TO LAYER
-    def add_to_layer(self):
-        file_path =  self.path_to_file(self.PathToFile)
-        vector_path = r"{}".format(self.vector_file_path(self.PathToVectorFile))
-        folder_path = self.path_to_file(self.PathToFile)
+    def set_icons(self):
+        """Icon paths in the .ui file are relative."""
+        self.setWindowIcon(icon('icon.svg'))
+        for widget, name in (
+            (self.SingleRasterCheck, 'single.png'),
+            (self.MultipleRasterCheck, 'multiple.svg'),
+            (self.AddToLayer, 'show.svg'),
+            (self.Extract, 'extraction.svg'),
+            (self.SaveRasterTable, 'download.svg'),
+            (self.ClearRasterTable, 'clean.svg'),
+        ):
+            widget.setIcon(icon(name))
+        for combo, names in (
+            (self.VectorType, ('shape.svg', 'line.svg', 'point.svg', 'polygon.svg')),
+            (self.WholeOrStat, ('whole.svg', 'zonal.svg')),
+        ):
+            for index, name in enumerate(names):
+                combo.setItemIcon(index, icon(name))
 
-        vector_layer = QgsVectorLayer(vector_path, os.path.splitext(os.path.basename(vector_path))[0], 'ogr')
-        raster_layer = QgsRasterLayer(file_path, os.path.splitext(os.path.basename(file_path))[0])
-            
-        if file_path == "" and vector_path != "" and not self.MultipleRasterCheck.isChecked(): #ok
-            QgsProject().instance().addMapLayer(vector_layer)
+    def family(self):
+        return VECTOR_TYPES[max(0, self.VectorType.currentIndex())]
 
-        elif file_path != "" and vector_path == "" and not self.MultipleRasterCheck.isChecked(): #ok
-            QgsProject().instance().addMapLayer(raster_layer)
+    def online(self):
+        return self.EarthEngineSource.isChecked()
 
-        elif file_path != "" and vector_path != "" and not self.MultipleRasterCheck.isChecked(): #ok
-            QgsProject().instance().addMapLayer(raster_layer)
-            QgsProject().instance().addMapLayer(vector_layer)
+    def pixels_allowed(self):
+        """Pixels are only extracted from one local raster."""
+        return not self.online() and not self.MultipleRasterCheck.isChecked()
 
-        elif self.MultipleRasterCheck.isChecked() and os.path.isdir(folder_path) and vector_path == "":
-            tiff_files = [os.path.join(folder_path, f) for f in os.listdir(folder_path) if f.endswith(rast_ext)]
-            if len(tiff_files) == 0:
-                empty_folder()
-                return
-            raster_layer_folder = QgsRasterLayer(tiff_files[0], os.path.splitext(os.path.basename(tiff_files[0]))[0])
-            QgsProject().instance().addMapLayer(raster_layer_folder)
+    def with_stats(self):
+        return self.family() in ('Line', 'Polygon') and (
+            not self.pixels_allowed() or self.WholeOrStat.currentIndex() == 1
+        )
 
-        elif self.MultipleRasterCheck.isChecked() and not os.path.isdir(folder_path) and vector_path != "":
-            QgsProject().instance().addMapLayer(vector_layer)
+    def set_stats(self, names):
+        checked = [name for name in self.StatsChoice.checkedItems() if name in names]
+        self.StatsChoice.clear()
+        self.StatsChoice.addItems(list(names))
+        self.StatsChoice.setCheckedItems(checked)
 
-        elif self.MultipleRasterCheck.isChecked() and os.path.isdir(folder_path) and vector_path != "":
-            tiff_files = [os.path.join(folder_path, f) for f in os.listdir(folder_path) if f.endswith(rast_ext)]
-            if len(tiff_files) == 0:
-                empty_folder()
-                return
-            raster_layer_folder = QgsRasterLayer(tiff_files[0], os.path.splitext(os.path.basename(tiff_files[0]))[0])
-            QgsProject().instance().addMapLayer(raster_layer_folder)
-            QgsProject().instance().addMapLayer(vector_layer)
-        else:
-            return
-    
-    
-    def stats_chosen(self):
-        choice = self.StatsChoice.currentText().split("  ")
-        return choice
-    def stat_choice(self):
-        if self.MultipleRasterCheck.isChecked() and self.VectorType.currentText() != "Point":
-            self.StatsChoice.setVisible(True)
-        elif self.SingleRasterCheck.isChecked() and self.WholeOrStat.currentText() == "Zonal statistics" and self.VectorType.currentText() != "Point":
-            self.StatsChoice.setVisible(True)
-        else:
-            self.StatsChoice.setVisible(False)
+    def source_changed(self, *_):
+        if self.online():
+            if self.earth_engine is None:
+                self.earth_engine = EarthEnginePanel(
+                    self, self.iface.mapCanvas() if self.iface else None
+                )
+                self.earth_engine.busy_changed.connect(self.earth_engine_busy)
+                self.EarthEngineHost.layout().addWidget(self.earth_engine)
+            self.earth_engine.set_multiple(self.MultipleRasterCheck.isChecked())
+            self.earth_engine.set_vector(self.PathToVectorFile.filePath())
+        self.set_stats(REDUCERS if self.online() else STATS)
+        self.update_options()
 
-    # Model adapted to Qt to display data frame from pandas object
-    def display_raster_data(self):
-        if self.VectorType.currentText() == "Line" and self.WholeOrStat.currentText() == "Whole data" and self.SingleRasterCheck.isChecked():
-            raster_line = self.raster_line()
-            model = PandasModel(raster_line)
-            self.raster_table_view.setModel(model)
-        elif self.VectorType.currentText() == "Line" and self.WholeOrStat.currentText() == "Zonal statistics" and self.SingleRasterCheck.isChecked():
-            raster_line_stats = self.raster_line_stats()
-            model = PandasModel(raster_line_stats)
-            self.raster_table_view.setModel(model)
-        elif self.VectorType.currentText() == "Line" and self.MultipleRasterCheck.isChecked():
-            multi_raster_line_stats = self.multi_raster_line_stats()
-            model = PandasModel(multi_raster_line_stats)
-            self.raster_table_view.setModel(model)
-        elif self.VectorType.currentText() == "Point" and self.SingleRasterCheck.isChecked(): #self.SingleRasterCheck.isChecked():
-            with_point = self.raster_point_df()
-            model = PandasModel(with_point)
-            self.raster_table_view.setModel(model)
-            ### MULTI RASTER
-        elif self.VectorType.currentText() == "Point" and self.MultipleRasterCheck.isChecked(): #self.SingleRasterCheck.isChecked():
-            multi_raster_point = self.multi_raster_point()
-            model = PandasModel(multi_raster_point)
-            self.raster_table_view.setModel(model)
-        elif self.VectorType.currentText() == "Polygon" and self.WholeOrStat.currentText() == "Whole data" and not self.MultipleRasterCheck.isChecked():
-            whole_zonal_value = self.whole_polygon()
-            model = PandasModel(whole_zonal_value)
-            self.raster_table_view.setModel(model)
-        elif self.VectorType.currentText() == "Polygon" and self.WholeOrStat.currentText() == "Zonal statistics" and self.SingleRasterCheck.isChecked():
-            single_zonal_stat = self.single_zonal_stat()
-            model = PandasModel(single_zonal_stat)
-            self.raster_table_view.setModel(model)
-            ### MULTIPLE RASTER -- FOLDER
-        elif self.VectorType.currentText() == "Polygon" and self.MultipleRasterCheck.isChecked():
-            multi_zonal_stat = self.mult_zonal_stat()
-            model = PandasModel(multi_zonal_stat)
-            self.raster_table_view.setModel(model)
-        elif self.SingleRasterCheck.isChecked() and self.VectorType.currentIndex() not in [1,2,3]:
-            sing_raster = self.single_raster_df()
-            model = PandasModel(sing_raster)
-            self.raster_table_view.setModel(model)
-        self.file_path = None
+    def earth_engine_busy(self, busy):
+        if self.task is None:
+            self.Extract.setEnabled(not busy or not self.online())
+        self.AddToLayer.setEnabled(not busy or not self.online())
 
-    # SINGLE RASTER
-    def single_raster_df(self):
-        file_path = self.path_to_file(self.PathToFile)
-        if not file_path and self.SingleRasterCheck.isChecked() and self.VectorType.currentIndex() == 0:
-            missed_raster_path()
+    def raster_mode_changed(self, checked):
+        if not checked:
             return
-        elif os.path.isdir(file_path):
-            is_directory()
-            return
-        else:
-            ds = gdal.Open(file_path)
-            # Get the transform from pixel coordinates to georeferenced coordinates
-            transform = ds.GetGeoTransform()
-            # Get the number of rows and columns in the raster
-            rows = ds.RasterYSize
-            cols = ds.RasterXSize
-            # Get the first band of the raster
-            band = ds.GetRasterBand(1)
-            # Create an empty list to store the longitudes, latitudes, and values
-            lons_lats_vals = []
-            # Loop over all the pixels in the raster
-            for row in range(rows):
-                for col in range(cols):
-                    # Get the longitude and latitude of the current pixel
-                    lon = transform[0] + col * transform[1] + row * transform[2]
-                    lat = transform[3] + col * transform[4] + row * transform[5]      
-                    # Read the value of the current pixel
-                    value = np.round(band.ReadAsArray(col, row, 1, 1)[0][0], 3)
-                    # Add the longitude, latitude, and value to the list
-                    lons_lats_vals.append((lon, lat, value))
-            # Convert the list to a pandas data frame
-            RasterDf = pd.DataFrame(lons_lats_vals, columns=["longitude", "latitude", "value"])
-            RasterDf = RasterDf[~np.isinf(RasterDf['value'])]
-            RasterDf['value'] = RasterDf['value']
-            df = RasterDf.reset_index()
-            del df["index"]
-            df.index += 1
-            return df
-    
-    # RASTER AND POINT
-    def raster_point_df(self):
-        file_path = self.path_to_file(self.PathToFile)
-        vector_path = r"{}".format(self.vector_file_path(self.PathToVectorFile))
-        if not vector_path and not file_path and self.VectorType.currentText() == "Point":
-            missed_raster_vector()
-            return
-        elif not vector_path and self.VectorType.currentText() == "Point":
-            missed_vector_path()
-            return
-        elif not file_path and self.VectorType.currentText() == "Point":
-            missed_raster_path()
-            return
-        elif os.path.isdir(file_path):
-            is_directory()
-            return
-        elif self.handle_shp_feature_type_error()  != "POINT" and self.handle_shp_feature_type_error()  != "MULTIPOINT":
-            not_point()
-            return
-        else:
-            # Open the vector layer
-            vector_ds = ogr.Open(vector_path)
-            layer = vector_ds.GetLayer()
-            vector_sr = layer.GetSpatialRef()
-            # Load the raster layer
-            raster_ds = gdal.Open(file_path)
-            raster_band = raster_ds.GetRasterBand(1)
-            # Get the CRS of the raster layer
-            raster_sr = osr.SpatialReference()
-            raster_sr.ImportFromWkt(raster_ds.GetProjection())
-            values = []
-            ## create transformer
-            transformer = osr.CoordinateTransformation(vector_sr, raster_sr)
-            if "None" in str(transformer):
-                Unoverlable()
-                return
-            else:
-                try:
-                    for feature in layer:
-                        geometry = feature.GetGeometryRef()
-                        geometry.Transform(transformer)
+        multiple = self.MultipleRasterCheck.isChecked()
+        self.PathToFile.setStorageMode(
+            QgsFileWidget.StorageMode.GetDirectory
+            if multiple
+            else QgsFileWidget.StorageMode.GetFile
+        )
+        if self.earth_engine is not None:
+            self.earth_engine.set_multiple(multiple)
+        self.PathToFile.setDialogTitle(
+            "Select a folder of rasters" if multiple else "Select a single raster"
+        )
+        self.update_options()
 
-                        if geometry.GetGeometryName() == 'MULTIPOINT':
-                            for i in range(geometry.GetGeometryCount()):
-                                point = geometry.GetGeometryRef(i)
-                                x, y = point.GetX(), point.GetY()
-                                # Get the raster value for the point
-                                transform = raster_ds.GetGeoTransform()
-                                px = int((x - transform[0]) / transform[1])
-                                py = int((y - transform[3]) / transform[5])
-                                raster_band = raster_ds.GetRasterBand(1)
-                                raster_array = raster_band.ReadAsArray(px, py, 1, 1)[0,0]
-                                values.append((feature.GetField(self.field_chosen()), x, y, 
-                                            round(float(raster_array), 7)))
-                        else:
-                            x, y = geometry.GetX(), geometry.GetY()
-                            # Get the raster value for the point
-                            transform = raster_ds.GetGeoTransform()
-                            px = int((x - transform[0]) / transform[1])
-                            py = int((y - transform[3]) / transform[5])
-                            raster_band = raster_ds.GetRasterBand(1)
-                            raster_array = raster_band.ReadAsArray(px, py, 1, 1)[0,0]
-                            values.append((feature.GetField(self.field_chosen()), x, y, 
-                                        round(float(raster_array), 3)))
-                except:
-                    pass
-                df = pd.DataFrame(values, columns = [self.field_chosen(), "longitude", "latitude", "value"])
-                df.index += 1
-                return df
-    
-    # MULTI RASTER AND POINT
-    def multi_raster_point(self):
-        folder_path = self.path_to_file(self.PathToFile)
-        vector_path = r"{}".format(self.vector_file_path(self.PathToVectorFile))
-        try:
-            tiff_files = [os.path.join(folder_path, f) for f in os.listdir(folder_path) if f.endswith(rast_ext)]
-        except:
-            pass
-        values = []
-        if not vector_path and self.VectorType.currentText() == "Point" and self.MultipleRasterCheck.isChecked():
-            missed_vector_path()
-            return
-        elif self.MultipleRasterCheck.isChecked() and not os.path.isdir(folder_path):
-            no_folder()
-            return
-        elif len(tiff_files) == 0:
-            empty_folder()
-            return
-        elif self.handle_shp_feature_type_error()  != "POINT" and self.handle_shp_feature_type_error()  != "MULTIPOINT":
-            not_point()
-            return
-        else:
-            # Open the vector layer
-            vector_ds = ogr.Open(vector_path)
-            layer = vector_ds.GetLayer()
-            vector_srs = layer.GetSpatialRef()
-            # set progress bar
-            self.extraction_progress.setVisible(True)
-            self.extraction_progress.setMinimum(0) 
-            self.extraction_progress.setMaximum(len(tiff_files))  # set maximum value to number of raster files
-            for i, file in enumerate(tiff_files):
-                self.extraction_progress.setValue(i+1)  # increment progress bar value
-                # get name of raster file without extension
-                name = os.path.splitext(os.path.basename(file))[0]
-                # Open the raster file
-                raster = gdal.Open(file)
-                geo_transform = raster.GetGeoTransform()
-                proj = raster.GetProjection()
-                raster_src = osr.SpatialReference()
-                raster_src.ImportFromWkt(proj)
-                transform = osr.CoordinateTransformation(vector_srs, raster_src)
-                if "None" in str(transform):
-                    Unoverlable()
-                    return
-                # loop through tif files in folder
-                for feature in layer:
-                    ID = feature.GetField(self.field_chosen())
-                    geom = feature.GetGeometryRef()
-                    geom.Transform(transform)
+    def update_options(self, *_):
+        family = self.family()
+        chosen = self.SingleRasterCheck.isChecked() or self.MultipleRasterCheck.isChecked()
+        self.SourceRow.setVisible(chosen)
+        self.AddToLayer.setEnabled(not self.online() or self.earth_engine.task is None)
+        self.LocalPanel.setVisible(chosen and not self.online())
+        self.EarthEngineHost.setVisible(chosen and self.online())
+        self.VectorType.setVisible(chosen)
+        for widget in (self.VectorLabel, self.PathToVectorFile, self.FieldName):
+            widget.setVisible(chosen and family is not None)
+        self.WholeOrStat.setVisible(
+            chosen and family in ('Line', 'Polygon') and self.pixels_allowed()
+        )
+        self.StatsChoice.setVisible(chosen and self.with_stats())
 
-                    try:
-                        if geom.GetGeometryName() == 'MULTIPOINT':
-                            for i in range(geom.GetGeometryCount()):
-                                point = geom.GetGeometryRef(i)
-                                x, y = point.GetX(), point.GetY()
-                                px = int((x - geo_transform[0]) / geo_transform[1])
-                                py = int((y - geo_transform[3]) / geo_transform[5])
-                                value = raster.GetRasterBand(1).ReadAsArray(px, py, 1, 1)[0][0]
-                                values.append({"source":name, self.field_chosen():ID, "values": value})
-                        else:
-                            point = np.array(geom.GetPoints())
-                            for i in range(len(point)):
-                                x, y = point[i]
-                                px = int((x - geo_transform[0]) / geo_transform[1])
-                                py = int((y - geo_transform[3]) / geo_transform[5])
-                                value = raster.GetRasterBand(1).ReadAsArray(px, py, 1, 1)[0][0]
-                                values.append({"source":name, self.field_chosen():ID, "values": value})
-                    except:
-                        pass
-
-            self.extraction_progress.setValue(len(tiff_files))  # set progress bar to full
-            # Create a Pandas DataFrame to store the extracted values
-            df = pd.DataFrame(values)
-            df.index += 1
-            global multi_raster_point
-            multi_raster_point = df 
-            return multi_raster_point
-
-    # SINGLE ZONAL COMPUTATION
-    def single_zonal_stat(self):
-        file_path = self.path_to_file(self.PathToFile)
-        vector_path = r"{}".format(self.vector_file_path(self.PathToVectorFile))
-        stat_name = self.stats_chosen()
-        if not vector_path and not file_path and self.VectorType.currentText() == "Polygon" and self.WholeOrStat.currentText() == "Zonal statistics":
-            missed_raster_vector()
-            return
-        elif not vector_path and self.VectorType.currentText() == "Polygon" and self.WholeOrStat.currentText() == "Zonal statistics":
-            missed_vector_path()
-            return
-        elif not file_path and self.VectorType.currentText() == "Polygon" and self.WholeOrStat.currentText() == "Zonal statistics":
-            missed_raster_path()
-            return
-        elif os.path.isdir(file_path):
-            is_directory()
-            return
-        elif self.handle_shp_feature_type_error() != "POLYGON" and self.handle_shp_feature_type_error() != "MULTIPOLYGON":
-            not_polygon()
-            return
-        elif stat_name == [""]:
-            no_stat()
-            return
-
-        else:
-            # Open the vector layer
-            vector_ds = ogr.Open(vector_path)
-            layer = vector_ds.GetLayer()
-            vector_sr = layer.GetSpatialRef()
-            # Load the raster layer
-            raster_ds = gdal.Open(file_path)
-            raster_sr = osr.SpatialReference()
-            raster_sr.ImportFromWkt(raster_ds.GetProjection())
-            ## create transformer
-            transformer = osr.CoordinateTransformation(vector_sr, raster_sr)
-            print(transformer)
-            if "None" in str(transformer):
-                Unoverlable()
-                return
-            out_df = zonal_data(file_path, vector_path, self.field_chosen())
-            agg_df = groupby_agg(df=out_df, group_cols = self.field_chosen(), value_col ="value", funcs = stat_name)
-            agg_df.rename(columns={'{}'.format(self.field_chosen()): self.field_chosen()}, inplace=True)
-            return agg_df
-    
-    # RASTER AND LINE
-    def raster_line(self):
-        file_path = self.path_to_file(self.PathToFile)
-        vector_path = r"{}".format(self.vector_file_path(self.PathToVectorFile))
-        if not vector_path and not file_path and self.VectorType.currentText() == "Line" and self.WholeOrStat.currentText() == "Whole data":
-            missed_raster_vector()
-            return
-        elif not vector_path and self.VectorType.currentText() == "Line" and self.WholeOrStat.currentText() == "Whole data":
-            missed_vector_path()
-            return
-        elif not file_path and self.VectorType.currentText() == "Line" and self.WholeOrStat.currentText() == "Whole data":
-            missed_raster_path()
-            return
-        elif os.path.isdir(file_path):
-            is_directory()
-            return
-        elif self.handle_shp_feature_type_error() != "LINESTRING" and self.WholeOrStat.currentText() == "Whole data":
-            not_line()
-            return
-        else:
-            # Open the raster file
-            raster = gdal.Open(file_path)
-            geo_transform = raster.GetGeoTransform()
-            proj = raster.GetProjection()
-            raster_src = osr.SpatialReference()
-            raster_src.ImportFromWkt(proj)
-
-            # Open the vector file
-            vector = ogr.Open(vector_path)
-            layer = vector.GetLayer()
-            vector_srs = layer.GetSpatialRef()
-
-            transform = osr.CoordinateTransformation(vector_srs, raster_src)
-            if "None" in str(transform):
-                Unoverlable()
-                return
-            # Initialize an empty list to store the extracted values
-            values = []
-            # Loop through the features in the input vector layer and extract the values along each feature
-            try:
-                for feature in layer:
-                    geom = feature.GetGeometryRef()
-                    geom.Transform(transform)
-                    line = np.array(geom.GetPoints())
-                    #print(line)
-                    for i in range(len(line)):
-                        x, y = line[i]
-                        px = int((x - geo_transform[0]) / geo_transform[1])
-                        py = int((y - geo_transform[3]) / geo_transform[5])
-                        value = raster.GetRasterBand(1).ReadAsArray(px, py, 1, 1)[0][0]
-                        values.append({self.field_chosen():feature.GetField(self.field_chosen()),
-                                    "longitude":x, "latitude":y, "values": round(float(value), 3)})
-            except:
-                pass
-            df = pd.DataFrame(values)
-            df.index += 1
-            return df
-
-    # RASTER AND LINE STATS
-    def raster_line_stats(self):
-        file_path = self.path_to_file(self.PathToFile)
-        vector_path = r"{}".format(self.vector_file_path(self.PathToVectorFile))
-        stat_name = self.stats_chosen()
-        if not vector_path and not file_path and self.VectorType.currentText() == "Line" and self.WholeOrStat.currentText() == "Zonal statistics":
-            missed_raster_vector()
-            return
-        elif not vector_path and self.VectorType.currentText() == "Line" and self.WholeOrStat.currentText() == "Zonal statistics":
-            missed_vector_path()
-            return
-        elif not file_path and self.VectorType.currentText() == "Line" and self.WholeOrStat.currentText() == "Zonal statistics":
-            missed_raster_path()
-            return
-        elif os.path.isdir(file_path):
-            is_directory()
-            return
-        elif self.handle_shp_feature_type_error() != "LINESTRING" and self.WholeOrStat.currentText() == "Zonal statistics":
-            not_line()
-            return
-        elif stat_name == [""]:
-            no_stat()
-            return
-        else:
-            # Open the raster file
-            raster = gdal.Open(file_path)
-            geo_transform = raster.GetGeoTransform()
-            proj = raster.GetProjection()
-            raster_src = osr.SpatialReference()
-            raster_src.ImportFromWkt(proj)
-
-            # Open the vector file
-            vector = ogr.Open(vector_path)
-            layer = vector.GetLayer()
-            vector_srs = layer.GetSpatialRef()
-
-            transform = osr.CoordinateTransformation(vector_srs, raster_src)
-            if "None" in str(transform):
-                Unoverlable()
-                return
-            # Initialize an empty list to store the extracted values
-            values = []
-            stat_name = self.stats_chosen()
-            # Loop through the features in the input vector layer and extract the values along each feature
-            try:
-                for feature in layer:
-                    geom = feature.GetGeometryRef()
-                    geom.Transform(transform)
-                    line = np.array(geom.GetPoints())
-                    #print(line)
-                    for i in range(len(line)):
-                        x, y = line[i]
-                        px = int((x - geo_transform[0]) / geo_transform[1])
-                        py = int((y - geo_transform[3]) / geo_transform[5])
-                        value = raster.GetRasterBand(1).ReadAsArray(px, py, 1, 1)[0][0]
-                        values.append({self.field_chosen():feature.GetField(self.field_chosen()),
-                                    "val": float(value)})
-            except:
-                pass
-            result_df = pd.DataFrame(values)
-            df = groupby_agg(df = result_df, group_cols = self.field_chosen(), 
-                             value_col = "val", funcs = stat_name)
-            return df
-
-   # MULTI RASTER AND LINE STATS
-    def multi_raster_line_stats(self):
-        folder_path = self.path_to_file(self.PathToFile)
-        vector_path = r"{}".format(self.vector_file_path(self.PathToVectorFile))
-        stat_name = self.stats_chosen()
-        try:
-            tiff_files = [os.path.join(folder_path, f) for f in os.listdir(folder_path) if f.endswith(rast_ext)]
-        except:
-            pass
-        values = []
-        if not vector_path and self.VectorType.currentText() == "Line" and self.MultipleRasterCheck.isChecked():
-            missed_vector_path()
-            return
-        elif self.MultipleRasterCheck.isChecked() and not os.path.isdir(folder_path):
-            no_folder()
-            return
-        elif len(tiff_files) == 0:
-            empty_folder()
-            return
-        elif self.handle_shp_feature_type_error()  != "LINESTRING":
-            not_line()
-            return
-        elif stat_name == [""]:
-            no_stat()
-            return
-        else:
-            # Open the raster file
-            shp = ogr.Open(vector_path)
-            layer = shp.GetLayer()
-            vector_srs = layer.GetSpatialRef()
-            values = []
-            stat_name = self.stats_chosen()
-            ## set progress bar
-            self.extraction_progress.setVisible(True)
-            self.extraction_progress.setMinimum(0) 
-            self.extraction_progress.setMaximum(len(tiff_files))  # set maximum value to number of raster files
-            for i, file in enumerate(tiff_files):
-                self.extraction_progress.setValue(i+1)  # increment progress bar value
-                # get name of raster file without extension
-                name = os.path.splitext(os.path.basename(file))[0]
-                # Open the raster file
-                raster = gdal.Open(file)
-                geo_transform = raster.GetGeoTransform()
-                proj = raster.GetProjection()
-                raster_src = osr.SpatialReference()
-                raster_src.ImportFromWkt(proj)
-                transform = osr.CoordinateTransformation(vector_srs, raster_src)
-                if "None" in str(transform):
-                    Unoverlable()
-                    return
-            # loop through tif files in folder
-                try:
-                    for feature in layer:
-                        ID = feature.GetField(self.field_chosen())
-                        geom = feature.GetGeometryRef()
-                        geom.Transform(transform)
-                        line = np.array(geom.GetPoints())
-                        for i in range(len(line)):
-                            x, y = line[i]
-                            px = int((x - geo_transform[0]) / geo_transform[1])
-                            py = int((y - geo_transform[3]) / geo_transform[5])
-                            value = raster.GetRasterBand(1).ReadAsArray(px, py, 1, 1)[0][0]
-                            values.append({"source":name, self.field_chosen():ID, "values": value})
-                except:
-                    pass
-            self.extraction_progress.setValue(len(tiff_files))  # set progress bar to full
-            # Create a Pandas DataFrame to store the extracted values
-            result_df = pd.DataFrame(values)
-            df = groupby_agg(df = result_df, group_cols = ["source", self.field_chosen()], 
-                             value_col = "values", funcs = stat_name)
-            global multi_raster_line_stats
-            multi_raster_line_stats = df
-            return multi_raster_line_stats
- 
-    # WHOLE DATA
-    def whole_polygon(self):
-        file_path = self.path_to_file(self.PathToFile)
-        vector_path = r"{}".format(self.vector_file_path(self.PathToVectorFile))
-        if not vector_path and not file_path and self.VectorType.currentText() == "Polygon" and self.WholeOrStat.currentText() == "Whole data":
-            missed_raster_vector()
-            return
-        elif not vector_path and self.VectorType.currentText() == "Polygon" and self.WholeOrStat.currentText() == "Whole data":
-            missed_vector_path()
-            return
-        elif not file_path and self.VectorType.currentText() == "Polygon" and self.WholeOrStat.currentText() == "Whole data":
-            missed_raster_path()
-            return
-        elif os.path.isdir(file_path):
-            is_directory()
-            return
-        elif self.handle_shp_feature_type_error() != "POLYGON" and self.handle_shp_feature_type_error() != "MULTIPOLYGON" and self.WholeOrStat.currentText() == "Whole data":
-            not_polygon()
-            return
-        else:
-            out_df = zonal_data(file_path, vector_path, self.field_chosen())
-            return out_df
-
-    # MULTIPLE ZONAL STATS
-    def mult_zonal_stat(self):
-        self.extraction_progress.setVisible(True)
-        folder_path = self.path_to_file(self.PathToFile)
-        vector_path = r"{}".format(self.vector_file_path(self.PathToVectorFile))
-        stat_name = self.stats_chosen()
-        # create empty dataframe for output
-        output_list = []
-        try:
-            tiff_files = [os.path.join(folder_path, f) for f in os.listdir(folder_path) if f.endswith(rast_ext)]
-        except:
-            pass
-        if not vector_path and self.VectorType.currentText() == "Polygon" and self.MultipleRasterCheck.isChecked():
-            missed_vector_path()
-            return
-
-        elif not os.path.isdir(folder_path) and self.VectorType.currentText() == "Polygon" and self.MultipleRasterCheck.isChecked():
-            no_folder()
-            return
-        elif len(tiff_files) == 0:
-            empty_folder()
-            return
-        elif self.handle_shp_feature_type_error() != "POLYGON" and self.handle_shp_feature_type_error() != "MULTIPOLYGON":
-            not_polygon()
-            return
-        elif len(tiff_files) == 0:
-            empty_folder()
-            return
-        elif stat_name == [""]:
-            no_stat()
-            return
-        else:
-            self.extraction_progress.setVisible(True)
-            self.extraction_progress.setMinimum(0) 
-            self.extraction_progress.setMaximum(len(tiff_files)) 
-            for  i, file in enumerate(tiff_files):
-                self.extraction_progress.setValue(i+1)  # increment progress bar value
-                # get name of raster file without extension
-                source = os.path.splitext(os.path.basename(file))[0]
-                out_df = zonal_data(file, vector_path, self.field_chosen())
-                agg_df = groupby_agg(df=out_df, group_cols=self.field_chosen(), value_col="value", funcs = stat_name)
-                agg_df["source"] = source
-                output_list.append(agg_df)
-            self.extraction_progress.setValue(len(tiff_files))  # set progress bar to full
-            output = pd.concat(output_list, ignore_index=True)
-            output.rename(columns={'{}'.format(self.field_chosen()): self.field_chosen()}, inplace=True)
-            output.insert(0, "source", output.pop("source"))
-            global mult_zonal_stat
-            mult_zonal_stat = output
-            return mult_zonal_stat
-            
-    
-    # CLEAR TABLE FUNCTION 
-    def clear_raster_table(self):
-        self.extraction_progress.setVisible(False)
-        model = self.raster_table_view.model()
-        model.removeRows(0, model.rowCount())
-        self.raster_table_view.setModel(PandasModel(self.originalDataFrame))
-
-    # SAVE TABLE
-    def save_raster_table(self):
-        # Show a file dialog to choose the file to save the data to
-        fileDialog = QtWidgets.QFileDialog()
-        fileDialog.setAcceptMode(QtWidgets.QFileDialog.AcceptSave)
-        fileDialog.setDefaultSuffix('csv')
-        fileDialog.setNameFilter('CSV Files (*.csv);; Text (*.txt)')
-
-        # save with point
-        if self.VectorType.currentText() == "Point" and self.SingleRasterCheck.isChecked():
-            if fileDialog.exec_():
-                fileName = fileDialog.selectedFiles()[0]
-                self.raster_point_df().to_csv(fileName, index=False)
-        # MULTIPLE RASTER -- POINT
-        if self.VectorType.currentText() == "Point" and self.MultipleRasterCheck.isChecked():
-            if fileDialog.exec_():
-                fileName = fileDialog.selectedFiles()[0]
-                multi_raster_point.to_csv(fileName, index=False)
-        # save zingle zonal
-        elif self.VectorType.currentText() == "Polygon" and self.WholeOrStat.currentText() == "Zonal statistics" and self.SingleRasterCheck.isChecked():
-            if fileDialog.exec_():
-                fileName = fileDialog.selectedFiles()[0]
-                self.single_zonal_stat().to_csv(fileName, index=False)
-        # save whole zonal value
-        elif self.VectorType.currentText() == "Polygon" and self.WholeOrStat.currentText() == "Whole data" and self.SingleRasterCheck.isChecked():
-            if fileDialog.exec_():
-                fileName = fileDialog.selectedFiles()[0]
-                self.whole_polygon().to_csv(fileName, index=False)
-        ### MULTIPLE RASTER -- FOLDER
-        elif self.VectorType.currentText() == "Polygon" and self.MultipleRasterCheck.isChecked():
-            if fileDialog.exec_():
-                fileName = fileDialog.selectedFiles()[0]
-                mult_zonal_stat.to_csv(fileName, index=False)
-        # save line
-        elif self.VectorType.currentText() == "Line" and self.WholeOrStat.currentText() == "Whole data" and self.SingleRasterCheck.isChecked():
-            if fileDialog.exec_():
-                fileName = fileDialog.selectedFiles()[0]
-                self.raster_line().to_csv(fileName, index=False)
-        elif self.VectorType.currentText() == "Line" and self.WholeOrStat.currentText() == "Zonal statistics" and self.SingleRasterCheck.isChecked():
-            if fileDialog.exec_():
-                fileName = fileDialog.selectedFiles()[0]
-                self.raster_line_stats().to_csv(fileName, index=False)
-        elif self.VectorType.currentText() == "Line" and self.MultipleRasterCheck.isChecked():
-            if fileDialog.exec_():
-                fileName = fileDialog.selectedFiles()[0]
-                multi_raster_line_stats.to_csv(fileName, index=False)
-        elif self.SingleRasterCheck.isChecked() and self.VectorType.currentIndex() not in [1,2,3]:
-            if fileDialog.exec_():
-                fileName = fileDialog.selectedFiles()[0]
-                self.single_raster_df().to_csv(fileName, index=False)
-
-    # ENABLE SAVE BUTTON
-    def enableSave(self):
-        mod = self.raster_table_view.model()
-        if mod.rowCount() != 0:
-            self.Save.setEnabled(True)
-            self.Clear.setEnabled(True)
-
-    def unableSave(self):
-        mod = self.raster_table_view.model()
-        self.Save.setEnabled(False)
-        if mod.rowCount() != 0:
-            self.Save.setEnabled(False)
-
-
- 
-    def path_to_file(self, PathToFile):
-        if self.SingleRasterCheck.isChecked():
-            self.PathToFile.setStorageMode(QgsFileWidget.GetFile)
-            path = self.PathToFile.filePath()
-            return path
-        elif self.MultipleRasterCheck.isChecked():
-            self.PathToFile.setStorageMode(QgsFileWidget.GetDirectory)
-            path = self.PathToFile.filePath()
-            return path
-
-    ### VECTORE FILE PATH
-    def vector_file_path(self, PathToVectorFile):
-            #global vector_path
-            vector_path = PathToVectorFile.filePath()
-            
-            if vector_path.endswith("csv") and self.VectorType.currentText() == "Point":
-               # To use the dialog, instantiate and show it
-               try:
-                   dialog = Delim(file_path=vector_path)
-                   dialog.exec_()
-                   a, y = os.path.splitext(os.path.basename(vector_path))
-                   vector_path = vector_path.replace(y, ".shp")
-                   PathToVectorFile.lineEdit().setText(vector_path)
-               except:
-                   pass
-
-            return vector_path
-    
-    # DISCONNECT ALL FILE/FOLDER CHOSED
-    def remove_whole_or_stat(self):
-        self.WholeOrStat.setVisible(False)
-
-    ##  VECTOR FILE CHOICE APPEARING 
-    def selectVectorFile(self, index):
-        if not index == 0:
-            self.PathToVectorFile.setVisible(True)
-            self.FieldName.setVisible(True)
-        #
-        else:
-            self.PathToVectorFile.setVisible(False)
-            self.FieldName.setVisible(False)
-    
-    # WHOLE OR STAT APPEARING
-    def whole_or_stat(self, index):
-        if index in [1,3] and self.SingleRasterCheck.isChecked():
-            self.WholeOrStat.setVisible(True)
-        else:
-            self.WholeOrStat.setVisible(False)
-
-    ## VECTOR FIELD NAME
-    def field_name(self):
+    def vector_changed(self, path):
         self.FieldName.clear()
-        vector_path = r"{}".format(self.vector_file_path(self.PathToVectorFile))
+        if path.lower().endswith(('.csv', '.txt')) and os.path.isfile(path):
+            dialog = Delim(path, self)
+            dialog.exec()
+            self.PathToVectorFile.setFilePath(dialog.output_path or '')
+            return
+        if self.earth_engine is not None:
+            self.earth_engine.set_vector(path)
+        if not os.path.exists(path):
+            return
         try:
-            vector_ds = ogr.Open(vector_path)
-            layer = vector_ds.GetLayer()
-            layer_defn = layer.GetLayerDefn()
-            shp_colname = []
-            # Loop through the field definitions and get each field
-            for i in range(layer_defn.GetFieldCount()):
-                layer_defn = layer.GetLayerDefn()
-                names = layer_defn.GetFieldDefn(i).GetName()
-                shp_colname.append(names)
-            self.FieldName.addItems(shp_colname)
-        except:
-            pass
-    
-    
-    ## VECTOR FIELD CHOSEN
-    def field_chosen(self):
-        field_chosen = self.FieldName.currentText()
-        return field_chosen
-    
-    ## HANDLE SHP FEATURE TYPE ERROR
-    def handle_shp_feature_type_error(self):
-        vector_path = r"{}".format(self.vector_file_path(self.PathToVectorFile))
+            dataset = ogr.Open(path)
+            layer = dataset.GetLayer() if dataset is not None else None
+        except RuntimeError:
+            layer = None
+        if layer is not None:
+            definition = layer.GetLayerDefn()
+            self.FieldName.addItems(
+                [definition.GetFieldDefn(i).GetName() for i in range(definition.GetFieldCount())]
+            )
+
+    def rasters(self):
+        """Selected raster paths, or None if the input is wrong."""
+        path = self.PathToFile.filePath()
+        if not self.SingleRasterCheck.isChecked() and not self.MultipleRasterCheck.isChecked():
+            message(self, "Raster not provided", "Choose Single or Multiple, then the raster")
+        elif self.MultipleRasterCheck.isChecked():
+            if not os.path.isdir(path):
+                message(self, "No folder selected", "Choose the folder that contains the rasters")
+            else:
+                rasters = list_rasters(path)
+                if rasters:
+                    return rasters
+                message(
+                    self, "No raster in folder", "The folder does not contain any GeoTIFF raster"
+                )
+        elif not path:
+            message(self, "Raster not provided", "Choose the raster file to continue")
+        elif os.path.isdir(path):
+            message(self, "Incorrect path", "The path must be a raster file, not a folder")
+        else:
+            return [path]
+        return None
+
+    def start_or_cancel(self):
+        if self.task is not None:
+            self.task.cancel()
+            self.Extract.setEnabled(False)
+            return
+        if self.online():
+            self.start_online()
+            return
+        rasters = self.rasters()
+        if rasters is None:
+            return
+        family, multiple = self.family(), self.MultipleRasterCheck.isChecked()
+        vector, field, stats = None, None, None
+        if family is None and multiple:
+            message(
+                self,
+                "Vector not provided",
+                "Choose a line, point or polygon vector to extract from multiple rasters",
+            )
+            return
+        if family is not None:
+            vector, field = self.PathToVectorFile.filePath(), self.FieldName.currentText()
+            if not vector:
+                message(self, "Vector not provided", "Choose the vector file to overlap")
+                return
+        elif not self.confirm_all_pixels(rasters[0]):
+            return
+        if self.with_stats():
+            stats = self.checked_stats()
+            if not stats:
+                return
+        band = self.RasterBand.value()
+
+        def work(task):
+            skipped = []
+            frames = extract(
+                rasters,
+                vector,
+                field,
+                family,
+                stats,
+                band,
+                multiple,
+                task.setProgress,
+                task.isCanceled,
+                skipped,
+            )
+            return store_frames(task, frames), skipped
+
+        self.run_task(WorkTask("Extractor: extraction", work))
+
+    def checked_stats(self):
+        checked = self.StatsChoice.checkedItems()
+        stats = [name for name in STATS if name in checked]
+        if not stats:
+            message(self, "No statistic", "Choose at least one statistic to apply")
+        return stats
+
+    def start_online(self):
+        family, field, stats = self.family(), self.FieldName.currentText(), None
+        if family is None:
+            message(
+                self,
+                "Vector not provided",
+                "Choose a line, point or polygon vector to extract with",
+            )
+            return
+        if self.with_stats():
+            stats = self.checked_stats()
+            if not stats:
+                return
+        work = self.earth_engine.extraction(family, field, stats)
+        if work is not None:
+            self.run_task(WorkTask("Extractor: Google Earth Engine", work))
+
+    def confirm_all_pixels(self, path):
+        layer = QgsRasterLayer(path, 'size')
+        pixels = layer.width() * layer.height() if layer.isValid() else 0
+        return pixels <= MANY_PIXELS or confirm(
+            self,
+            "Large raster",
+            "This raster has {:,} pixels: extracting all of them can take several minutes and "
+            "gigabytes of disk space. Continue?".format(pixels),
+        )
+
+    def run_task(self, task):
+        self.task = task
+        task.progressChanged.connect(self.show_progress)
+        task.succeeded.connect(self.extraction_done)
+        task.failed.connect(self.extraction_failed)
+        task.cancelled.connect(self.extraction_stopped)
+        self.Extract.setText(" Cancel")
+        self.OptionsPanel.setEnabled(False)
+        self.extraction_progress.setValue(0)
+        self.extraction_progress.setEnabled(True)
+        self.extraction_progress.setVisible(True)
+        QgsApplication.taskManager().addTask(task)
+
+    def show_progress(self, percent):
+        self.extraction_progress.setValue(int(percent))
+
+    def extraction_stopped(self):
+        self.task = None
+        self.Extract.setText(" Extract")
+        self.OptionsPanel.setEnabled(True)
+        self.Extract.setEnabled(True)
+        self.extraction_progress.setVisible(False)
+
+    def extraction_failed(self, error):
+        self.extraction_stopped()
+        message(self, "Extraction", error)
+
+    def extraction_done(self, result):
+        self.extraction_stopped()
+        store, skipped = result
+        self.show_results(store)
+        report_skipped(self, skipped, "images" if self.online() else "rasters")
+
+    def show_results(self, store):
+        self.clear_raster_table()
+        self.store = store
+        self.RasterTableView.horizontalHeader().setSortIndicator(-1, Qt.SortOrder.AscendingOrder)
+        self.RasterTableView.setModel(PandasModel(store.frame()))
+        if store.truncated:
+            text = "{:,} rows. Only the first {:,} are displayed, Save writes all of them.".format(
+                store.rows, len(store.frame())
+            )
+        else:
+            text = "{:,} rows".format(store.rows)
+        self.ResultInfo.setText(text)
+        self.SaveRasterTable.setEnabled(store.rows > 0)
+        self.ClearRasterTable.setEnabled(True)
+
+    def clear_raster_table(self):
+        self.RasterTableView.setModel(PandasModel())
+        self.ResultInfo.clear()
+        self.SaveRasterTable.setEnabled(False)
+        self.ClearRasterTable.setEnabled(False)
+        if self.store is not None:
+            self.store.close()
+            self.store = None
+
+    def save_raster_table(self):
+        path, _ = QtWidgets.QFileDialog.getSaveFileName(
+            self, "Save the table", '', 'CSV Files (*.csv);;Text (*.txt)'
+        )
+        if not path:
+            return
+        if not os.path.splitext(path)[1]:
+            path += '.csv'
+        store = self.store
+        self.SaveRasterTable.setEnabled(False)
+        self.ClearRasterTable.setEnabled(False)
+        self.Extract.setEnabled(False)
+
+        def done(*error):
+            self.Extract.setEnabled(True)
+            self.SaveRasterTable.setEnabled(self.store is not None)
+            self.ClearRasterTable.setEnabled(self.store is not None)
+            if error:
+                message(self, "Save", error[0])
+            else:
+                self.ResultInfo.setText("{:,} rows saved to {}".format(store.rows, path))
+            self.saving = None
+
+        def work(task):
+            try:
+                store.save(path)
+            except OSError as error:
+                raise ExtractionError("The file can not be written: {}".format(error))
+
+        self.saving = WorkTask("Extractor: save", work)
+        self.saving.succeeded.connect(lambda _: done())
+        self.saving.failed.connect(done)
+        self.saving.cancelled.connect(done)
+        QgsApplication.taskManager().addTask(self.saving)
+
+    def add_to_layer(self):
+        """Add the raster (first of a folder) and the vector to the project."""
+        if self.online():
+            self.earth_engine.show_image(self.show_online)
+            return
+        layers = []
+        if self.PathToFile.filePath():
+            rasters = self.rasters()
+            if rasters is None:
+                return
+            layers.append(
+                QgsRasterLayer(rasters[0], os.path.splitext(os.path.basename(rasters[0]))[0])
+            )
+        vector = self.PathToVectorFile.filePath()
+        if vector and self.family() is not None:
+            layers.append(
+                QgsVectorLayer(vector, os.path.splitext(os.path.basename(vector))[0], 'ogr')
+            )
+        for layer in layers:
+            if layer.isValid():
+                QgsProject.instance().addMapLayer(layer)
+            else:
+                message(self, "Show", "{} can not be displayed".format(layer.name()))
+
+    def show_online(self, raster):
+        """Add an image under the vector."""
+        project, path = QgsProject.instance(), self.PathToVectorFile.filePath()
+        node = None
+        if path and self.family() is not None:
+            node = next(
+                (
+                    node
+                    for node in project.layerTreeRoot().findLayers()
+                    if node.layer() is not None and node.layer().source().split('|')[0] == path
+                ),
+                None,
+            )
+        if node is not None:
+            project.addMapLayer(raster, False)
+            node.parent().insertLayer(node.parent().children().index(node) + 1, raster)
+            return
+        project.addMapLayer(raster)
+        vector = QgsVectorLayer(path, os.path.splitext(os.path.basename(path))[0], 'ogr')
+        if path and self.family() is not None and vector.isValid():
+            project.addMapLayer(vector)
+            if self.iface is not None:  # after QGIS zooms to the first layer
+                QTimer.singleShot(100, lambda: self.zoom_to(vector.extent(), vector.crs()))
+
+    def zoom_to(self, extent, crs):
+        extent.grow(
+            max(extent.width(), extent.height()) * 0.1 or (0.01 if crs.isGeographic() else 1000)
+        )
         try:
-            dataset = ogr.Open(vector_path)
-            layer = dataset.GetLayer()
-            for feature in layer:
-                geometry = feature.GetGeometryRef()
-                feature_name = geometry.GetGeometryName()
-            return str(feature_name)
-        except:
+            self.iface.mapCanvas().setReferencedExtent(QgsReferencedRectangle(extent, crs))
+            self.iface.mapCanvas().refresh()
+        except QgsCsException:
             pass
-    
-            
-#####################
+
+    def shutdown(self):
+        if self.task is not None:
+            self.task.cancel()
+        if self.earth_engine is not None:
+            self.earth_engine.shutdown()
+        self.clear_raster_table()
+        self.close()

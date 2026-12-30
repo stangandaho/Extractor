@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?>
+<?xml version='1.0' encoding='UTF-8'?>
 <ui version="4.0">
  <class>RasterExtractorDialogBase</class>
  <widget class="QDialog" name="RasterExtractorDialogBase">
@@ -9,14 +9,14 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>1031</width>
-    <height>827</height>
+    <width>800</width>
+    <height>560</height>
    </rect>
   </property>
   <property name="minimumSize">
    <size>
-    <width>1031</width>
-    <height>827</height>
+    <width>700</width>
+    <height>420</height>
    </size>
   </property>
   <property name="font">
@@ -40,532 +40,599 @@
      <property name="orientation">
       <enum>Qt::Horizontal</enum>
      </property>
-     <widget class="QWidget" name="layoutWidget">
-      <layout class="QHBoxLayout" name="horizontalLayout_7">
+     <widget class="QWidget" name="LeftColumn" native="true">
+      <layout class="QVBoxLayout" name="leftLayout">
+       <property name="leftMargin">
+        <number>0</number>
+       </property>
+       <property name="topMargin">
+        <number>0</number>
+       </property>
+       <property name="bottomMargin">
+        <number>0</number>
+       </property>
        <item>
-        <layout class="QVBoxLayout" name="verticalLayout_5">
-         <item>
-          <layout class="QVBoxLayout" name="verticalLayout_4">
+        <widget class="QScrollArea" name="OptionsScroll">
+         <property name="minimumSize">
+          <size>
+           <width>360</width>
+           <height>0</height>
+          </size>
+         </property>
+         <property name="frameShape">
+          <enum>QFrame::NoFrame</enum>
+         </property>
+         <property name="horizontalScrollBarPolicy">
+          <enum>Qt::ScrollBarAlwaysOff</enum>
+         </property>
+         <property name="widgetResizable">
+          <bool>true</bool>
+         </property>
+         <widget class="QWidget" name="OptionsPanel">
+          <layout class="QHBoxLayout" name="horizontalLayout_7">
            <item>
-            <layout class="QHBoxLayout" name="horizontalLayout_3">
+            <layout class="QVBoxLayout" name="verticalLayout_5">
              <item>
-              <layout class="QHBoxLayout" name="horizontalLayout">
+              <layout class="QVBoxLayout" name="verticalLayout_4">
                <item>
-                <widget class="QLabel" name="label">
-                 <property name="font">
-                  <font>
-                   <pointsize>10</pointsize>
-                  </font>
-                 </property>
-                 <property name="text">
-                  <string>Single:</string>
-                 </property>
+                <layout class="QHBoxLayout" name="horizontalLayout_3">
+                 <item>
+                  <layout class="QHBoxLayout" name="horizontalLayout">
+                   <item>
+                    <widget class="QLabel" name="label">
+                     <property name="font">
+                      <font>
+                       <pointsize>10</pointsize>
+                      </font>
+                     </property>
+                     <property name="text">
+                      <string>Single:</string>
+                     </property>
+                    </widget>
+                   </item>
+                   <item>
+                    <widget class="QCheckBox" name="SingleRasterCheck">
+                     <property name="mouseTracking">
+                      <bool>false</bool>
+                     </property>
+                     <property name="toolTip">
+                      <string>Check if the data will be extracted from a single raster</string>
+                     </property>
+                     <property name="styleSheet">
+                      <string notr="true">QCheckBox {
+background-color: rgb(203, 203, 203);
+border-radius: 10px 10px;
+padding-left:8px
+}</string>
+                     </property>
+                     <property name="text">
+                      <string />
+                     </property>
+                     <property name="icon">
+                      <iconset>
+                       <normaloff>icons/single.png</normaloff>icons/single.png</iconset>
+                     </property>
+                     <property name="iconSize">
+                      <size>
+                       <width>30</width>
+                       <height>25</height>
+                      </size>
+                     </property>
+                     <property name="checkable">
+                      <bool>true</bool>
+                     </property>
+                     <property name="checked">
+                      <bool>false</bool>
+                     </property>
+                     <property name="autoRepeat">
+                      <bool>false</bool>
+                     </property>
+                     <property name="autoExclusive">
+                      <bool>true</bool>
+                     </property>
+                     <property name="tristate">
+                      <bool>false</bool>
+                     </property>
+                    </widget>
+                   </item>
+                  </layout>
+                 </item>
+                 <item>
+                  <spacer name="horizontalSpacer">
+                   <property name="orientation">
+                    <enum>Qt::Horizontal</enum>
+                   </property>
+                   <property name="sizeHint" stdset="0">
+                    <size>
+                     <width>40</width>
+                     <height>20</height>
+                    </size>
+                   </property>
+                  </spacer>
+                 </item>
+                 <item>
+                  <layout class="QHBoxLayout" name="horizontalLayout_2">
+                   <item>
+                    <widget class="QLabel" name="label_2">
+                     <property name="font">
+                      <font>
+                       <pointsize>10</pointsize>
+                      </font>
+                     </property>
+                     <property name="text">
+                      <string>Multiple:</string>
+                     </property>
+                    </widget>
+                   </item>
+                   <item>
+                    <widget class="QCheckBox" name="MultipleRasterCheck">
+                     <property name="mouseTracking">
+                      <bool>false</bool>
+                     </property>
+                     <property name="toolTip">
+                      <string>Check if the data will be extracted from multiple rasters</string>
+                     </property>
+                     <property name="styleSheet">
+                      <string notr="true">QCheckBox {
+background-color: rgb(203, 203, 203);
+border-radius: 10px 10px;
+padding: 3px 0px 3px 6px
+}</string>
+                     </property>
+                     <property name="text">
+                      <string />
+                     </property>
+                     <property name="icon">
+                      <iconset>
+                       <normaloff>icons/multiple.svg</normaloff>icons/multiple.svg</iconset>
+                     </property>
+                     <property name="iconSize">
+                      <size>
+                       <width>30</width>
+                       <height>20</height>
+                      </size>
+                     </property>
+                     <property name="checked">
+                      <bool>false</bool>
+                     </property>
+                     <property name="autoExclusive">
+                      <bool>true</bool>
+                     </property>
+                     <property name="tristate">
+                      <bool>false</bool>
+                     </property>
+                    </widget>
+                   </item>
+                  </layout>
+                 </item>
+                </layout>
+               </item>
+               <item>
+                <widget class="QWidget" name="SourceRow" native="true">
+                 <layout class="QHBoxLayout" name="sourceLayout">
+                  <property name="leftMargin">
+                   <number>0</number>
+                  </property>
+                  <property name="topMargin">
+                   <number>0</number>
+                  </property>
+                  <property name="rightMargin">
+                   <number>0</number>
+                  </property>
+                  <property name="bottomMargin">
+                   <number>0</number>
+                  </property>
+                  <item>
+                   <widget class="QRadioButton" name="LocalSource">
+                    <property name="text">
+                     <string>Locally</string>
+                    </property>
+                    <property name="checked">
+                     <bool>true</bool>
+                    </property>
+                   </widget>
+                  </item>
+                  <item>
+                   <widget class="QRadioButton" name="EarthEngineSource">
+                    <property name="text">
+                     <string>Google Earth Engine</string>
+                    </property>
+                    <property name="checked">
+                     <bool>false</bool>
+                    </property>
+                   </widget>
+                  </item>
+                 </layout>
                 </widget>
                </item>
                <item>
-                <widget class="QCheckBox" name="SingleRasterCheck">
-                 <property name="mouseTracking">
-                  <bool>false</bool>
+                <layout class="QVBoxLayout" name="verticalLayout_3">
+                 <item>
+                  <widget class="QComboBox" name="VectorType">
+                   <property name="minimumSize">
+                    <size>
+                     <width>300</width>
+                     <height>35</height>
+                    </size>
+                   </property>
+                   <property name="font">
+                    <font>
+                     <pointsize>10</pointsize>
+                    </font>
+                   </property>
+                   <property name="toolTip">
+                    <string>Layer type to use for the extraction</string>
+                   </property>
+                   <property name="placeholderText">
+                    <string>Extract by:</string>
+                   </property>
+                   <property name="frame">
+                    <bool>false</bool>
+                   </property>
+                   <property name="modelColumn">
+                    <number>0</number>
+                   </property>
+                   <item>
+                    <property name="text">
+                     <string>Extract with:</string>
+                    </property>
+                    <property name="icon">
+                     <iconset>
+                      <normaloff>icons/shape.svg</normaloff>icons/shape.svg</iconset>
+                    </property>
+                   </item>
+                   <item>
+                    <property name="text">
+                     <string>Line</string>
+                    </property>
+                    <property name="icon">
+                     <iconset>
+                      <normaloff>icons/line.svg</normaloff>icons/line.svg</iconset>
+                    </property>
+                   </item>
+                   <item>
+                    <property name="text">
+                     <string>Point</string>
+                    </property>
+                    <property name="icon">
+                     <iconset>
+                      <normaloff>icons/point.svg</normaloff>icons/point.svg</iconset>
+                    </property>
+                   </item>
+                   <item>
+                    <property name="text">
+                     <string>Polygon</string>
+                    </property>
+                    <property name="icon">
+                     <iconset>
+                      <normaloff>icons/polygon.svg</normaloff>icons/polygon.svg</iconset>
+                    </property>
+                   </item>
+                  </widget>
+                 </item>
+                 <item>
+                  <layout class="QHBoxLayout" name="vectorLayout">
+                   <item>
+                    <widget class="QLabel" name="VectorLabel">
+                     <property name="text">
+                      <string>Vector file:</string>
+                     </property>
+                    </widget>
+                   </item>
+                   <item>
+                    <widget class="QgsFileWidget" name="PathToVectorFile">
+                     <property name="enabled">
+                      <bool>true</bool>
+                     </property>
+                     <property name="minimumSize">
+                      <size>
+                       <width>200</width>
+                       <height>35</height>
+                      </size>
+                     </property>
+                     <property name="toolTip">
+                      <string>Vector file, or CSV file for points</string>
+                     </property>
+                     <property name="fileWidgetButtonVisible">
+                      <bool>true</bool>
+                     </property>
+                     <property name="useLink">
+                      <bool>false</bool>
+                     </property>
+                     <property name="fullUrl">
+                      <bool>false</bool>
+                     </property>
+                     <property name="dialogTitle">
+                      <string>Select a vector file</string>
+                     </property>
+                     <property name="filter">
+                      <string>Vector files (*.shp *.gpkg *.geojson *.json *.kml *.kmz *.csv *.txt *.SHP *.KML *.KMZ *.CSV);;All files (*)</string>
+                     </property>
+                     <property name="storageMode">
+                      <enum>QgsFileWidget::GetFile</enum>
+                     </property>
+                    </widget>
+                   </item>
+                  </layout>
+                 </item>
+                 <item>
+                  <widget class="QComboBox" name="FieldName">
+                   <property name="minimumSize">
+                    <size>
+                     <width>300</width>
+                     <height>35</height>
+                    </size>
+                   </property>
+                   <property name="toolTip">
+                    <string>Attribute that identifies each feature</string>
+                   </property>
+                  </widget>
+                 </item>
+                </layout>
+               </item>
+               <item>
+                <widget class="QWidget" name="LocalPanel" native="true">
+                 <layout class="QVBoxLayout" name="localLayout">
+                  <property name="leftMargin">
+                   <number>0</number>
+                  </property>
+                  <property name="topMargin">
+                   <number>0</number>
+                  </property>
+                  <property name="rightMargin">
+                   <number>0</number>
+                  </property>
+                  <property name="bottomMargin">
+                   <number>0</number>
+                  </property>
+                  <item>
+                   <widget class="QgsFileWidget" name="PathToFile">
+                    <property name="enabled">
+                     <bool>true</bool>
+                    </property>
+                    <property name="minimumSize">
+                     <size>
+                      <width>300</width>
+                      <height>35</height>
+                     </size>
+                    </property>
+                    <property name="toolTip">
+                     <string>Relevant path to a single raster file or a folder containing multiple raster</string>
+                    </property>
+                    <property name="fileWidgetButtonVisible">
+                     <bool>true</bool>
+                    </property>
+                    <property name="useLink">
+                     <bool>false</bool>
+                    </property>
+                    <property name="fullUrl">
+                     <bool>false</bool>
+                    </property>
+                    <property name="dialogTitle">
+                     <string>Select a single raster</string>
+                    </property>
+                    <property name="filter">
+                     <string>GeoTIFF (*.tif *.tiff *.TIF *.TIFF);;All files (*)</string>
+                    </property>
+                    <property name="storageMode">
+                     <enum>QgsFileWidget::GetDirectory</enum>
+                    </property>
+                   </widget>
+                  </item>
+                  <item>
+                   <layout class="QHBoxLayout" name="bandLayout">
+                    <item>
+                     <widget class="QLabel" name="bandLabel">
+                      <property name="text">
+                       <string>Band:</string>
+                      </property>
+                     </widget>
+                    </item>
+                    <item>
+                     <widget class="QSpinBox" name="RasterBand">
+                      <property name="toolTip">
+                       <string>Band of the raster to extract</string>
+                      </property>
+                      <property name="minimum">
+                       <number>1</number>
+                      </property>
+                      <property name="maximum">
+                       <number>9999</number>
+                      </property>
+                     </widget>
+                    </item>
+                   </layout>
+                  </item>
+                 </layout>
+                </widget>
+               </item>
+               <item>
+                <widget class="QWidget" name="EarthEngineHost" native="true">
+                 <layout class="QVBoxLayout" name="earthEngineLayout">
+                  <property name="leftMargin">
+                   <number>0</number>
+                  </property>
+                  <property name="topMargin">
+                   <number>0</number>
+                  </property>
+                  <property name="rightMargin">
+                   <number>0</number>
+                  </property>
+                  <property name="bottomMargin">
+                   <number>0</number>
+                  </property>
+                 </layout>
+                </widget>
+               </item>
+               <item>
+                <spacer name="verticalSpacer">
+                 <property name="orientation">
+                  <enum>Qt::Vertical</enum>
                  </property>
-                 <property name="toolTip">
-                  <string>Check if the data will extraced from a single raster</string>
+                 <property name="sizeType">
+                  <enum>QSizePolicy::Fixed</enum>
                  </property>
-                 <property name="styleSheet">
-                  <string notr="true">background-color: rgb(203, 203, 203);
-border-radius: 10px 10px;
-padding-left:8px</string>
-                 </property>
-                 <property name="text">
-                  <string/>
-                 </property>
-                 <property name="icon">
-                  <iconset>
-                   <normaloff>icons/single.png</normaloff>icons/single.png</iconset>
-                 </property>
-                 <property name="iconSize">
+                 <property name="sizeHint" stdset="0">
                   <size>
-                   <width>30</width>
-                   <height>25</height>
+                   <width>20</width>
+                   <height>20</height>
                   </size>
                  </property>
-                 <property name="checkable">
-                  <bool>true</bool>
-                 </property>
-                 <property name="checked">
-                  <bool>false</bool>
-                 </property>
-                 <property name="autoRepeat">
-                  <bool>false</bool>
-                 </property>
-                 <property name="autoExclusive">
-                  <bool>true</bool>
-                 </property>
-                 <property name="tristate">
-                  <bool>false</bool>
-                 </property>
-                </widget>
+                </spacer>
+               </item>
+               <item>
+                <layout class="QVBoxLayout" name="verticalLayout_2">
+                 <item>
+                  <layout class="QVBoxLayout" name="verticalLayout">
+                   <item>
+                    <widget class="QComboBox" name="WholeOrStat">
+                     <property name="minimumSize">
+                      <size>
+                       <width>300</width>
+                       <height>35</height>
+                      </size>
+                     </property>
+                     <property name="font">
+                      <font>
+                       <pointsize>10</pointsize>
+                      </font>
+                     </property>
+                     <property name="toolTip">
+                      <string>Extract whole data or apply statistics on each shape</string>
+                     </property>
+                     <property name="whatsThis">
+                      <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Extact whole data or apply statistics from each shape&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+                     </property>
+                     <item>
+                      <property name="text">
+                       <string>Whole data</string>
+                      </property>
+                      <property name="icon">
+                       <iconset>
+                        <normaloff>icons/whole.svg</normaloff>icons/whole.svg</iconset>
+                      </property>
+                     </item>
+                     <item>
+                      <property name="text">
+                       <string>Zonal statistics</string>
+                      </property>
+                      <property name="icon">
+                       <iconset>
+                        <normaloff>icons/zonal.svg</normaloff>icons/zonal.svg</iconset>
+                      </property>
+                     </item>
+                    </widget>
+                   </item>
+                   <item>
+                    <widget class="QgsCheckableComboBox" name="StatsChoice">
+                     <property name="minimumSize">
+                      <size>
+                       <width>300</width>
+                       <height>35</height>
+                      </size>
+                     </property>
+                     <property name="font">
+                      <font>
+                       <pointsize>10</pointsize>
+                      </font>
+                     </property>
+                     <property name="toolTip">
+                      <string>Choose statistic to apply</string>
+                     </property>
+                     <property name="currentText">
+                      <string />
+                     </property>
+                     <property name="maxVisibleItems">
+                      <number>1000</number>
+                     </property>
+                     <property name="placeholderText">
+                      <string>Choose stats to apply</string>
+                     </property>
+                     <property name="frame">
+                      <bool>true</bool>
+                     </property>
+                     <property name="separator">
+                      <string />
+                     </property>
+                    </widget>
+                   </item>
+                  </layout>
+                 </item>
+                </layout>
                </item>
               </layout>
              </item>
              <item>
-              <spacer name="horizontalSpacer">
+              <spacer name="verticalSpacer_2">
                <property name="orientation">
-                <enum>Qt::Horizontal</enum>
+                <enum>Qt::Vertical</enum>
                </property>
                <property name="sizeHint" stdset="0">
                 <size>
-                 <width>40</width>
-                 <height>20</height>
+                 <width>20</width>
+                 <height>40</height>
                 </size>
                </property>
               </spacer>
              </item>
-             <item>
-              <layout class="QHBoxLayout" name="horizontalLayout_2">
-               <item>
-                <widget class="QLabel" name="label_2">
-                 <property name="font">
-                  <font>
-                   <pointsize>10</pointsize>
-                  </font>
-                 </property>
-                 <property name="text">
-                  <string>Mutiliple:</string>
-                 </property>
-                </widget>
-               </item>
-               <item>
-                <widget class="QCheckBox" name="MultipleRasterCheck">
-                 <property name="mouseTracking">
-                  <bool>false</bool>
-                 </property>
-                 <property name="toolTip">
-                  <string>Check if the data will extracted from multtiple raster</string>
-                 </property>
-                 <property name="styleSheet">
-                  <string notr="true">background-color: rgb(203, 203, 203);
-border-radius: 10px 10px;
-padding: 3px 0px 3px 6px</string>
-                 </property>
-                 <property name="text">
-                  <string/>
-                 </property>
-                 <property name="icon">
-                  <iconset>
-                   <normaloff>icons/multiple.svg</normaloff>icons/multiple.svg</iconset>
-                 </property>
-                 <property name="iconSize">
-                  <size>
-                   <width>30</width>
-                   <height>20</height>
-                  </size>
-                 </property>
-                 <property name="checked">
-                  <bool>false</bool>
-                 </property>
-                 <property name="autoExclusive">
-                  <bool>true</bool>
-                 </property>
-                 <property name="tristate">
-                  <bool>false</bool>
-                 </property>
-                </widget>
-               </item>
-              </layout>
-             </item>
-            </layout>
-           </item>
-           <item>
-            <widget class="QgsFileWidget" name="PathToFile">
-             <property name="enabled">
-              <bool>false</bool>
-             </property>
-             <property name="minimumSize">
-              <size>
-               <width>300</width>
-               <height>35</height>
-              </size>
-             </property>
-             <property name="toolTip">
-              <string>Relevant path to a single raster file or a folder containing multiple raster</string>
-             </property>
-             <property name="fileWidgetButtonVisible">
-              <bool>true</bool>
-             </property>
-             <property name="useLink">
-              <bool>false</bool>
-             </property>
-             <property name="fullUrl">
-              <bool>false</bool>
-             </property>
-             <property name="dialogTitle">
-              <string>Select a single raster</string>
-             </property>
-             <property name="filter">
-              <string>GeoTIFF (*.tif;*.tiff;*.TIF;*.TIFF);; NetCDF (*.nc)</string>
-             </property>
-             <property name="storageMode">
-              <enum>QgsFileWidget::GetDirectory</enum>
-             </property>
-             <property name="options">
-              <set>QFileDialog::ShowDirsOnly</set>
-             </property>
-            </widget>
-           </item>
-           <item>
-            <spacer name="verticalSpacer">
-             <property name="orientation">
-              <enum>Qt::Vertical</enum>
-             </property>
-             <property name="sizeHint" stdset="0">
-              <size>
-               <width>20</width>
-               <height>78</height>
-              </size>
-             </property>
-            </spacer>
-           </item>
-           <item>
-            <layout class="QVBoxLayout" name="verticalLayout_2">
-             <item>
-              <widget class="QComboBox" name="VectorType">
-               <property name="minimumSize">
-                <size>
-                 <width>300</width>
-                 <height>35</height>
-                </size>
-               </property>
-               <property name="font">
-                <font>
-                 <pointsize>10</pointsize>
-                </font>
-               </property>
-               <property name="toolTip">
-                <string>Layer type to use for the extraction</string>
-               </property>
-               <property name="placeholderText">
-                <string>Extract by:</string>
-               </property>
-               <property name="frame">
-                <bool>false</bool>
-               </property>
-               <property name="modelColumn">
-                <number>0</number>
-               </property>
-               <item>
-                <property name="text">
-                 <string>Extract with:</string>
-                </property>
-                <property name="icon">
-                 <iconset>
-                  <normaloff>icons/shape.svg</normaloff>icons/shape.svg</iconset>
-                </property>
-               </item>
-               <item>
-                <property name="text">
-                 <string>Line</string>
-                </property>
-                <property name="icon">
-                 <iconset>
-                  <normaloff>icons/line.svg</normaloff>icons/line.svg</iconset>
-                </property>
-               </item>
-               <item>
-                <property name="text">
-                 <string>Point</string>
-                </property>
-                <property name="icon">
-                 <iconset>
-                  <normaloff>icons/point.svg</normaloff>icons/point.svg</iconset>
-                </property>
-               </item>
-               <item>
-                <property name="text">
-                 <string>Polygon</string>
-                </property>
-                <property name="icon">
-                 <iconset>
-                  <normaloff>icons/polygon.svg</normaloff>icons/polygon.svg</iconset>
-                </property>
-               </item>
-              </widget>
-             </item>
-             <item>
-              <layout class="QVBoxLayout" name="verticalLayout">
-               <item>
-                <widget class="QComboBox" name="WholeOrStat">
-                 <property name="minimumSize">
-                  <size>
-                   <width>300</width>
-                   <height>35</height>
-                  </size>
-                 </property>
-                 <property name="font">
-                  <font>
-                   <pointsize>10</pointsize>
-                  </font>
-                 </property>
-                 <property name="toolTip">
-                  <string>Extract whole data or apply statistics on each shape</string>
-                 </property>
-                 <property name="whatsThis">
-                  <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Extact whole data or apply statistics from each shape&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
-                 </property>
-                 <item>
-                  <property name="text">
-                   <string>Whole data</string>
-                  </property>
-                  <property name="icon">
-                   <iconset>
-                    <normaloff>icons/whole.svg</normaloff>icons/whole.svg</iconset>
-                  </property>
-                 </item>
-                 <item>
-                  <property name="text">
-                   <string>Zonal statistics</string>
-                  </property>
-                  <property name="icon">
-                   <iconset>
-                    <normaloff>icons/zonal.svg</normaloff>icons/zonal.svg</iconset>
-                  </property>
-                 </item>
-                </widget>
-               </item>
-               <item>
-                <widget class="QgsCheckableComboBox" name="StatsChoice">
-                 <property name="minimumSize">
-                  <size>
-                   <width>300</width>
-                   <height>35</height>
-                  </size>
-                 </property>
-                 <property name="font">
-                  <font>
-                   <pointsize>10</pointsize>
-                  </font>
-                 </property>
-                 <property name="toolTip">
-                  <string>Choose statistic to apply</string>
-                 </property>
-                 <property name="styleSheet">
-                  <string notr="true">background-color: rgb(238, 238, 238);</string>
-                 </property>
-                 <property name="currentText">
-                  <string/>
-                 </property>
-                 <property name="maxVisibleItems">
-                  <number>1000</number>
-                 </property>
-                 <property name="placeholderText">
-                  <string>Choose stats to apply</string>
-                 </property>
-                 <property name="frame">
-                  <bool>true</bool>
-                 </property>
-                 <property name="separator">
-                  <string/>
-                 </property>
-                 <item>
-                  <property name="text">
-                   <string>min</string>
-                  </property>
-                 </item>
-                 <item>
-                  <property name="text">
-                   <string>max</string>
-                  </property>
-                 </item>
-                 <item>
-                  <property name="text">
-                   <string>mean</string>
-                  </property>
-                 </item>
-                 <item>
-                  <property name="text">
-                   <string>median</string>
-                  </property>
-                 </item>
-                 <item>
-                  <property name="text">
-                   <string>std</string>
-                  </property>
-                 </item>
-                 <item>
-                  <property name="text">
-                   <string>sum</string>
-                  </property>
-                 </item>
-                 <item>
-                  <property name="text">
-                   <string>minority</string>
-                  </property>
-                 </item>
-                 <item>
-                  <property name="text">
-                   <string>majority</string>
-                  </property>
-                 </item>
-                 <item>
-                  <property name="text">
-                   <string>count</string>
-                  </property>
-                 </item>
-                 <item>
-                  <property name="text">
-                   <string>unique</string>
-                  </property>
-                 </item>
-                 <item>
-                  <property name="text">
-                   <string>range</string>
-                  </property>
-                 </item>
-                 <item>
-                  <property name="text">
-                   <string>nodata</string>
-                  </property>
-                 </item>
-                 <item>
-                  <property name="text">
-                   <string>nan</string>
-                  </property>
-                 </item>
-                </widget>
-               </item>
-              </layout>
-             </item>
-            </layout>
-           </item>
-           <item>
-            <layout class="QVBoxLayout" name="verticalLayout_3">
-             <item>
-              <widget class="QgsFileWidget" name="PathToVectorFile">
-               <property name="enabled">
-                <bool>true</bool>
-               </property>
-               <property name="minimumSize">
-                <size>
-                 <width>300</width>
-                 <height>35</height>
-                </size>
-               </property>
-               <property name="toolTip">
-                <string>Shape file containing vector to use.</string>
-               </property>
-               <property name="fileWidgetButtonVisible">
-                <bool>true</bool>
-               </property>
-               <property name="useLink">
-                <bool>false</bool>
-               </property>
-               <property name="fullUrl">
-                <bool>false</bool>
-               </property>
-               <property name="dialogTitle">
-                <string>Select a vector file</string>
-               </property>
-               <property name="filter">
-                <string>Shapefile (*.shp);;Keyhole Markup Language  (*.kml; *.kmz; *.KML; *.KMZ);; Delimited text (*.csv)</string>
-               </property>
-               <property name="storageMode">
-                <enum>QgsFileWidget::GetFile</enum>
-               </property>
-               <property name="options">
-                <set>QFileDialog::ShowDirsOnly</set>
-               </property>
-              </widget>
-             </item>
-             <item>
-              <widget class="QComboBox" name="FieldName">
-               <property name="minimumSize">
-                <size>
-                 <width>300</width>
-                 <height>35</height>
-                </size>
-               </property>
-               <property name="toolTip">
-                <string>Attribute filed to use</string>
-               </property>
-              </widget>
-             </item>
             </layout>
            </item>
           </layout>
-         </item>
-         <item>
-          <spacer name="verticalSpacer_2">
-           <property name="orientation">
-            <enum>Qt::Vertical</enum>
-           </property>
-           <property name="sizeHint" stdset="0">
-            <size>
-             <width>20</width>
-             <height>378</height>
-            </size>
-           </property>
-          </spacer>
-         </item>
-         <item>
-          <layout class="QHBoxLayout" name="horizontalLayout_4">
-           <item>
-            <widget class="QPushButton" name="AddToLayer">
-             <property name="font">
-              <font>
-               <pointsize>11</pointsize>
-              </font>
-             </property>
-             <property name="toolTip">
-              <string>Add to QGIS Canvas</string>
-             </property>
-             <property name="text">
-              <string>Show</string>
-             </property>
-             <property name="icon">
-              <iconset>
-               <normaloff>icons/show.svg</normaloff>icons/show.svg</iconset>
-             </property>
-             <property name="iconSize">
-              <size>
-               <width>25</width>
-               <height>25</height>
-              </size>
-             </property>
-             <property name="autoDefault">
-              <bool>false</bool>
-             </property>
-            </widget>
-           </item>
-           <item>
-            <widget class="QPushButton" name="Extract">
-             <property name="font">
-              <font>
-               <pointsize>12</pointsize>
-               <weight>75</weight>
-               <bold>true</bold>
-              </font>
-             </property>
-             <property name="text">
-              <string> Extract</string>
-             </property>
-             <property name="icon">
-              <iconset>
-               <normaloff>icons/extraction.svg</normaloff>icons/extraction.svg</iconset>
-             </property>
-             <property name="autoDefault">
-              <bool>false</bool>
-             </property>
-            </widget>
-           </item>
-          </layout>
-         </item>
-        </layout>
+         </widget>
+        </widget>
        </item>
        <item>
-        <widget class="Line" name="line">
-         <property name="orientation">
-          <enum>Qt::Vertical</enum>
-         </property>
-        </widget>
+        <layout class="QHBoxLayout" name="horizontalLayout_4">
+         <item>
+          <widget class="QPushButton" name="AddToLayer">
+           <property name="font">
+            <font>
+             <pointsize>11</pointsize>
+            </font>
+           </property>
+           <property name="toolTip">
+            <string>Add to QGIS Canvas</string>
+           </property>
+           <property name="text">
+            <string>Show</string>
+           </property>
+           <property name="icon">
+            <iconset>
+             <normaloff>icons/show.svg</normaloff>icons/show.svg</iconset>
+           </property>
+           <property name="iconSize">
+            <size>
+             <width>25</width>
+             <height>25</height>
+            </size>
+           </property>
+           <property name="autoDefault">
+            <bool>false</bool>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="Extract">
+           <property name="font">
+            <font>
+             <pointsize>12</pointsize>
+             <weight>75</weight>
+             <bold>true</bold>
+            </font>
+           </property>
+           <property name="text">
+            <string> Extract</string>
+           </property>
+           <property name="icon">
+            <iconset>
+             <normaloff>icons/extraction.svg</normaloff>icons/extraction.svg</iconset>
+           </property>
+           <property name="autoDefault">
+            <bool>false</bool>
+           </property>
+          </widget>
+         </item>
+        </layout>
        </item>
       </layout>
      </widget>
@@ -581,8 +648,8 @@ padding: 3px 0px 3px 6px</string>
          </property>
          <property name="minimumSize">
           <size>
-           <width>531</width>
-           <height>751</height>
+           <width>300</width>
+           <height>200</height>
           </size>
          </property>
          <property name="sizeIncrement">
@@ -598,10 +665,10 @@ padding: 3px 0px 3px 6px</string>
           </size>
          </property>
          <property name="toolTip">
-          <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-family:'Segoe UI'; font-size:9pt;&quot;&gt;Your raster values extracted will appear here&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+          <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p align="center"&gt;&lt;span style=" font-family:'Segoe UI'; font-size:9pt;"&gt;Your raster values extracted will appear here&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
          </property>
          <property name="styleSheet">
-          <string notr="true"/>
+          <string notr="true" />
          </property>
          <property name="frameShape">
           <enum>QFrame::NoFrame</enum>
@@ -662,17 +729,20 @@ padding: 3px 0px 3px 6px</string>
        <item>
         <layout class="QHBoxLayout" name="horizontalLayout_6">
          <item>
-          <spacer name="horizontalSpacer_2">
-           <property name="orientation">
-            <enum>Qt::Horizontal</enum>
+          <widget class="QLabel" name="ResultInfo">
+           <property name="sizePolicy">
+            <sizepolicy hsizetype="Expanding" vsizetype="Preferred">
+             <horstretch>1</horstretch>
+             <verstretch>0</verstretch>
+            </sizepolicy>
            </property>
-           <property name="sizeHint" stdset="0">
-            <size>
-             <width>428</width>
-             <height>20</height>
-            </size>
+           <property name="wordWrap">
+            <bool>true</bool>
            </property>
-          </spacer>
+           <property name="text">
+            <string />
+           </property>
+          </widget>
          </item>
          <item>
           <widget class="QProgressBar" name="extraction_progress">
@@ -697,13 +767,10 @@ padding: 3px 0px 3px 6px</string>
             </font>
            </property>
            <property name="styleSheet">
-            <string notr="true"/>
+            <string notr="true" />
            </property>
            <property name="value">
             <number>0</number>
-           </property>
-           <property name="textDirection">
-            <enum>QProgressBar::BottomToTop</enum>
            </property>
            <property name="format">
             <string>Processing: %p%</string>
@@ -772,6 +839,6 @@ padding: 3px 0px 3px 6px</string>
    <header>qgsfilewidget.h</header>
   </customwidget>
  </customwidgets>
- <resources/>
- <connections/>
+ <resources />
+ <connections />
 </ui>

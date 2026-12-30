@@ -1,64 +1,41 @@
-from PyQt5 import QtCore, Qt
-from PyQt5.QtCore import QModelIndex
+# -*- coding: utf-8 -*-
 import pandas as pd
-# This class is needed to display the data frame in the table view
-class PandasModel(QtCore.QAbstractTableModel):
-    def __init__(self, df=pd.DataFrame(), parent=None):
-        QtCore.QAbstractTableModel.__init__(self, parent=parent)
-        self._df = df
-        self._columns = 2
+from qgis.PyQt.QtCore import QAbstractTableModel, QModelIndex, Qt
 
-    def headerData(self, section, orientation, role=QtCore.Qt.DisplayRole):
-        if role != QtCore.Qt.DisplayRole:
-            return QtCore.QVariant()
 
-        if orientation == QtCore.Qt.Horizontal:
-            try:
-                return self._df.columns.tolist()[section]
-            except (IndexError, AttributeError):
-                return QtCore.QVariant()
-        elif orientation == QtCore.Qt.Vertical:
-            try:
-                return self._df.index.tolist()[section]
-            except (IndexError, ):
-                return QtCore.QVariant()
+class PandasModel(QAbstractTableModel):
 
-    def data(self, index, role=QtCore.Qt.DisplayRole):
-        if role != QtCore.Qt.DisplayRole:
-            return QtCore.QVariant()
+    def __init__(self, df=None, parent=None):
+        super().__init__(parent)
+        self._df = pd.DataFrame() if df is None else df
 
-        if not index.isValid():
-            return QtCore.QVariant()
+    def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):
+        if role != Qt.ItemDataRole.DisplayRole:
+            return None
+        if orientation == Qt.Orientation.Horizontal:
+            return str(self._df.columns[section]) if section < len(self._df.columns) else None
+        return section + 1
 
-        return QtCore.QVariant(str(self._df.iloc[index.row(), index.column()]))
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
+        if role != Qt.ItemDataRole.DisplayRole or not index.isValid():
+            return None
+        value = self._df.iat[index.row(), index.column()]
+        return '' if pd.isna(value) else str(value)
 
-    def setData(self, index, value, role):
-        row = self._df.index[index.row()]
-        col = self._df.columns[index.column()]
-        if hasattr(value, 'toPyObject'):
-            # PyQt4 gets a QVariant
-            value = value.toPyObject()
-        else:
-            # PySide gets an unicode
-            dtype = self._df[col].dtype
-            if dtype != object:
-                value = None if value == '' else dtype.type(value)
-        self._df.set_value(row, col, value)
-        return True
+    def rowCount(self, parent=QModelIndex()):
+        return 0 if parent.isValid() else len(self._df.index)
 
-    def rowCount(self, parent=QtCore.QModelIndex()):
-        if self._df is None:
-            return 0
-        return len(self._df.index)
+    def columnCount(self, parent=QModelIndex()):
+        return 0 if parent.isValid() else len(self._df.columns)
 
-    def columnCount(self, parent=QtCore.QModelIndex()):
-        if self._df is None:
-            return 0
-        return len(self._df.columns)
-
-    def sort(self, column, order):
-        colname = self._df.columns.tolist()[column]
+    def sort(self, column, order=Qt.SortOrder.AscendingOrder):
+        if not 0 <= column < len(self._df.columns):
+            return
         self.layoutAboutToBeChanged.emit()
-        self._df.sort_values(colname, ascending= order == QtCore.Qt.AscendingOrder, inplace=True)
-        self._df.reset_index(inplace=True, drop=True)
+        self._df = self._df.sort_values(
+            self._df.columns[column],
+            kind='stable',
+            ignore_index=True,
+            ascending=order == Qt.SortOrder.AscendingOrder,
+        )
         self.layoutChanged.emit()

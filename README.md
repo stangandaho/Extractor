@@ -1,43 +1,60 @@
+# Extractor
+
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.10152979.svg)](https://doi.org/10.5281/zenodo.10152979)
 
+QGIS plugin that extracts raster values with points, lines or polygons, from one raster or a time series. Rasters can be local files or Google Earth Engine images.
 
-## Description
-The **`Extractor`** QGIS plugin is a tool for extracting data from raster layers using vector features like points, lines, and polygons. It's invaluable for complex spatial analyses, especially in time series studies, allowing extraction from multiple layers to track changes over time. It can be used to analyze land use shifts by extracting vegetation cover, urbanization, etc., across different time points. It's also vital in landscape studies, extracting environmental variables (elevation, slope, etc.) to understand biodiversity patterns and ecosystem functions.
+<img src="docs/interface.png" alt="Extractor interface" width="700">
 
-## installation
-The installation of the plugin is done as usual from the QGIS plugin repository. In the Plugins menu, go to All tab. In the search bar, type 'Extractor' and click on Install. After the installation, the Extractor will appear in the Raster Menu of QGIS and in toolbar as shown in the image below. Click on it to go to the Extractor interface.
+## Installation
 
-<img src="https://user-images.githubusercontent.com/58343945/225006009-d42cc5f3-5b4f-4c82-8614-81ef38308b2c.png" alt="Extractor location" width="600" height="200">
+Requires QGIS 3.20 or later (QGIS 4 included).
 
-If no problems occurred during the installation of the plugin and you click on the icon, its interface will appear as shown in this image.
+In QGIS, open **Plugins > Manage and Install Plugins**, search for `Extractor` and click **Install**. The plugin appears in the **Raster** menu and in the toolbar.
 
-<img src="https://user-images.githubusercontent.com/58343945/224814864-6783ca90-3a2c-4631-8f60-e5367cdc09d3.png" alt="Extractor interface" width="600" height="450">
+## Usage
 
-> To prevent some errors when installing or running Extractor, it is recommended to have a version of QGIS that runs python version 3.7.9 or higher. So a QGIS version of 3.14 or higher is recommended. You can check python version from *Help* menu in QGIS (Help -> About => Python version). You can also check python version runing the code snippet below in the python console accessible from the QGIS **_Plugins_** menu.
+1. Choose **Single** (one raster) or **Multiple** (a folder of rasters).
+2. Choose **Locally** or **Google Earth Engine**.
+3. Choose the vector type, the vector file and the field that identifies the features.
+4. Choose the raster file or folder, and the band.
+5. For lines and polygons, choose the statistics.
+6. Click **Extract**, then **Save** to export the table as CSV or TXT.
 
-```python
-import sys
-print(sys.version)
+**Show** adds the raster and the vector to the map.
+
+| Vector | Single | Multiple |
+| --- | --- | --- |
+| None | All pixels | Not available |
+| Point | Value at each point | Value at each point |
+| Line, polygon | All pixels or statistics | Statistics |
+
+- **Rasters:** GeoTIFF. Single also reads the other formats supported by GDAL.
+- **Vectors:** Shapefile, GeoPackage, GeoJSON, KML, KMZ, and CSV or TXT for points.
+- **Statistics:** min, max, mean, median, std, sum, minority, majority, count, unique, range, nodata, nan.
+
+Nodata pixels are excluded from the statistics. Polygons use the pixels whose centre is inside, lines use every pixel they cross. The vector is reprojected to the CRS of the raster.
+
+## Google Earth Engine
+
+Search the Earth Engine catalog, filter the images by area, date and cloud cover, and extract their values without downloading them. A Google account and a Cloud project registered for Earth Engine are required. See the [guide](docs/earth-engine.md).
+
+## Development
+
+Run the tests from the repository folder, which must be named `Extractor`:
+
+```bash
+QT_QPA_PLATFORM=offscreen python3 -m unittest test.test_extraction test.test_gee test.test_dialogs test.test_resources test.test_init
 ```
 
-## How does it work?
+Build the plugin ZIP from the last commit:
 
-Firstly, you are asked to choose on how many images you want to work (one image or several). If you choose 'Single', you will be asked to choose the raster after browsing in the explorer. Otherwise, you will choose a folder that contains all the raster you want to extract from.
-
-> For the moment the GeoTIF files are more manageable.
-
-* ###  Single
-Single checked allows you to choose the raster. If you don't set any other options and start the extraction by clicking "Extract", **`Exractor`** will start extracting all data in the raster. 
-
-> Please note! If the raster is relatively large, the extraction may crash QGIS.  
-
-The different options for extracting data from a raster depend on objectives. For point vectors, the extraction is direct. For a line, extraction of all data (__Whole data__) can be done as well as statistics can be applied (__Zonal statistics__). It is the same for polygon vectors, where the data within the polygons can be extracted as statistics can be applied. 
-
-* ### Multiple
-For what is multiple raster, "Multiple" should be checked. Only zonal statistics can be applied mainly with lines and polygons.  
-
-All extractions lead to the display of the relative table. This table can be downloaded in .csv or .txt format by clicking on "Save". It can be deleted with the "Clear" button. 
-For wrong settings during extraction, error dialogues appear to inform what is missing or what needs to be done. After adding the files, they can be explored in the main Canva of QGIS.
+```bash
+git archive --prefix=Extractor/ -o Extractor.zip HEAD
+```
 
 ## Credits
-The icons used in this plugin were sourced from SVG Repo (https://www.svgrepo.com/), created by SVG Repo LLC and licensed under GNU GPL license.
+
+- Icons: [SVG Repo](https://www.svgrepo.com/), GNU GPL license
+- Font: [Montserrat](https://github.com/JulietaUla/Montserrat), [SIL Open Font License](fonts/OFL.txt)
+- Dataset list: [Earth Engine Data Catalog](https://developers.google.com/earth-engine/datasets)

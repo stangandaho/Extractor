@@ -1,152 +1,138 @@
-from qgis.PyQt.QtWidgets import (QDialog, QVBoxLayout, QLabel, QComboBox, QPushButton, 
-                                 QTableWidget, QTableWidgetItem, QHBoxLayout)
-from qgis.core import (QgsVectorLayer, Qgis, 
-                       QgsProject, QgsVectorFileWriter, QgsCoordinateReferenceSystem)
-from qgis.utils import iface
-from qgis.gui import QgsProjectionSelectionWidget
-from PyQt5.QtGui import QIcon, QFont
-import pandas as pd
+# -*- coding: utf-8 -*-
 import os
+import tempfile
+
+import pandas as pd
+from qgis.core import QgsCoordinateReferenceSystem, QgsProject, QgsVectorFileWriter, QgsVectorLayer
+from qgis.gui import QgsProjectionSelectionWidget
+from qgis.PyQt.QtCore import QUrl, QUrlQuery
+from qgis.PyQt.QtWidgets import (
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QFormLayout,
+    QLabel,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+)
+
+from .DialogMessage import icon, message
+
+SEPARATORS = [("Comma ,", ','), ("Semicolon ;", ';'), ("Tab", '\t'), ("Space", ' ')]
+LONGITUDE = ('longitude', 'lon', 'long', 'lng', 'x')
+LATITUDE = ('latitude', 'lat', 'y')
+
 
 class Delim(QDialog):
-    def __init__(self, file_path):
-        super().__init__()
-        # Dialog
-        self.setWindowTitle("Delimited Text Options")#ok
-        # Set dialog icon
-        icon_file = os.path.normpath( os.path.join(os.path.dirname(__file__), 'icons', 'icon.svg') )
-        icon_file = icon_file.replace("\src", "")
-        self.setWindowIcon(QIcon(icon_file)) 
-        # Set font
-        qgis_font = iface.mainWindow().font()
-        self.setFont(qgis_font)
-        # Set a fixed width and height for the dialog
-        self.setFixedSize(600, 500) 
+    """Options to read a delimited text file as points."""
 
-        self.layout = QVBoxLayout()#ok
-        self.vlayout_sep = QHBoxLayout()
-        self.vlayout_lon = QHBoxLayout()
-        self.vlayout_lat = QHBoxLayout()
-        # 
-        self.file_label = QLabel("Select CSV/TXT File:")#ok
-        self.layout.addWidget(self.file_label)#ok
-
-        self.delimiter_label =  QLabel("Separator:")#ok
-        self.vlayout_sep.addWidget(self.delimiter_label)#ok
-
-        self.delimiter_edit = QComboBox()
-        self.delimiter_edit.addItems([",", ";", "' '"])
-        self.delimiter_edit.currentIndexChanged.connect(self.adjusted_table)
-        self.delimiter_edit.currentIndexChanged.connect(self.populate_columns)
-
-        self.vlayout_sep.addWidget(self.delimiter_edit)
-
-
-        self.longitude_label = QLabel("Longitude:")
-        self.vlayout_lon.addWidget(self.longitude_label)
-        self.longitude_combo = QComboBox()
-        self.longitude_combo.currentIndexChanged.connect(self.adjusted_table)
-        self.vlayout_lon.addWidget(self.longitude_combo)
-
-        self.latitude_label = QLabel("Latitude:")
-        self.vlayout_lat.addWidget(self.latitude_label)
-        self.latitude_combo = QComboBox()
-        self.latitude_combo.currentIndexChanged.connect(self.adjusted_table)
-        self.vlayout_lat.addWidget(self.latitude_combo)
-
-        self.layout.addLayout(self.vlayout_sep)#, , 
-        self.layout.addLayout(self.vlayout_lon)
-        self.layout.addLayout(self.vlayout_lat)
-
-        # Projection selection widget
-        self.projection_widget = QgsProjectionSelectionWidget(self)
-        self.layout.addWidget(self.projection_widget)
-        default_crs = QgsCoordinateReferenceSystem('EPSG:4326')
-        self.projection_widget.setCrs(default_crs)
-
-        # Table to show adjusted data
-        self.adjusted_table = QTableWidget()
-        self.layout.addWidget(self.adjusted_table)
-
-        self.setLayout(self.layout)
-
-        self.ok_button = QPushButton("OK")
-        self.ok_button.clicked.connect(self.load_csv)
-        self.layout.addWidget(self.ok_button)
-
-        self.setLayout(self.layout)
-        ##
+    def __init__(self, file_path, parent=None):
+        super().__init__(parent)
         self.file_path = file_path
-        file_name, file_ext = os.path.splitext(os.path.basename(self.file_path))
-        self.file_label.setText(f"Selected File: {'... ' + file_name + file_ext}")
-        self.populate_columns()
+        self.output_path = None
+        self.setWindowTitle("Delimited Text Options")
+        self.setWindowIcon(icon('icon.svg'))
+        self.resize(600, 500)
 
-    def populate_columns(self):
-        delimiter = self.delimiter_edit.currentText()
-        if delimiter == ";":
-            df = pd.read_csv(filepath_or_buffer = self.file_path, sep = ";")
-        elif delimiter == " ":
-            df = pd.read_csv(filepath_or_buffer = self.file_path, sep = " ")
-        else:
-            df = pd.read_csv(filepath_or_buffer = self.file_path)
-        
-        header = df.columns.to_list()
-        self.latitude_combo.clear()
-        self.longitude_combo.clear()
-        self.latitude_combo.addItems(header)
-        self.longitude_combo.addItems(header)
+        self.separator = QComboBox()
+        for label, value in SEPARATORS:
+            self.separator.addItem(label, value)
+        self.decimal = QComboBox()
+        self.decimal.addItem("Point .", '.')
+        self.decimal.addItem("Comma ,", ',')
+        self.longitude = QComboBox()
+        self.latitude = QComboBox()
+        self.projection = QgsProjectionSelectionWidget(self)
+        self.projection.setCrs(QgsCoordinateReferenceSystem('EPSG:4326'))
+        self.table = QTableWidget()
+        ok, cancel = QDialogButtonBox.StandardButton.Ok, QDialogButtonBox.StandardButton.Cancel
+        self.buttons = QDialogButtonBox(ok | cancel)
+        self.buttons.accepted.connect(self.load_csv)
+        self.buttons.rejected.connect(self.reject)
 
-    def adjusted_table(self):
-        latitude_column = self.latitude_combo.currentText()
-        longitude_column = self.longitude_combo.currentText()
-        delimiter = self.delimiter_edit.currentText()
-        # Placeholder data for the table (replace with your actual data)
+        form = QFormLayout()
+        form.addRow("Separator:", self.separator)
+        form.addRow("Decimal mark:", self.decimal)
+        form.addRow("Longitude (X):", self.longitude)
+        form.addRow("Latitude (Y):", self.latitude)
+        form.addRow("CRS:", self.projection)
+        layout = QVBoxLayout(self)
+        layout.addWidget(QLabel("Selected file: " + os.path.basename(file_path)))
+        layout.addLayout(form)
+        layout.addWidget(self.table)
+        layout.addWidget(self.buttons)
+
+        with open(file_path, encoding='utf-8', errors='replace') as source:
+            header = source.readline()
+        best = max(range(len(SEPARATORS)), key=lambda i: header.count(SEPARATORS[i][1]))
+        self.separator.setCurrentIndex(best)
+        self.separator.currentIndexChanged.connect(self.preview)
+        self.preview()
+
+    def preview(self):
         try:
-            if delimiter == ";":
-                df = pd.read_csv(filepath_or_buffer = self.file_path, sep = ";")
-            elif delimiter == " ":
-                df = pd.read_csv(filepath_or_buffer = self.file_path, sep = " ")
-            else:
-                df = pd.read_csv(filepath_or_buffer = self.file_path)
-            table_data = df.head(10)[[longitude_column, latitude_column]]
-            self.adjusted_table.setRowCount(len(table_data))
-            self.adjusted_table.setColumnCount(len(table_data.columns))
-            # Populate QTableWidget with DataFrame content
-            for i, (index, row) in enumerate(table_data.iterrows()):
-                for j, val in enumerate(row):
-                    item = QTableWidgetItem(str(val))  # Convert to string for QTableWidgetItem
-                    self.adjusted_table.setItem(i, j, item)
-                    
-            self.adjusted_table.setHorizontalHeaderLabels([longitude_column, latitude_column]) # Set column headers
-        except:
-            pass
+            df = pd.read_csv(
+                self.file_path,
+                sep=self.separator.currentData(),
+                nrows=10,
+                dtype=str,
+                encoding='utf-8',
+                encoding_errors='replace',
+            )
+        except (ValueError, OSError):
+            df = pd.DataFrame()
+        names = [str(name) for name in df.columns]
+        for combo, usual in ((self.longitude, LONGITUDE), (self.latitude, LATITUDE)):
+            combo.clear()
+            combo.addItems(names)
+            for i, name in enumerate(names):
+                if name.strip().lower() in usual:
+                    combo.setCurrentIndex(i)
+                    break
+        self.table.setRowCount(len(df))
+        self.table.setColumnCount(len(names))
+        self.table.setHorizontalHeaderLabels(names)
+        for row in range(len(df)):
+            for column in range(len(names)):
+                self.table.setItem(row, column, QTableWidgetItem(str(df.iat[row, column])))
 
     def load_csv(self):
-        latitude_column = self.latitude_combo.currentText()
-        longitude_column = self.longitude_combo.currentText()
-        new_espg = self.projection_widget.crs().postgisSrid()
-        
-        if latitude_column and longitude_column:
-            delimiter = self.delimiter_edit.currentText()
-            uri = "file:///{}?delimiter={}&xField={}&yField={}&crs=EPSG:{}".format(self.file_path, 
-                                                                                   delimiter, longitude_column, 
-                                                                                   latitude_column, new_espg)
-            layer_name, extension = os.path.splitext(os.path.basename(self.file_path))
-            layer = QgsVectorLayer(uri, layer_name, "delimitedtext")
-            
-            if layer.isValid():
-                QgsProject.instance().addMapLayer(layer)
-                #Write
-                save_options = QgsVectorFileWriter.SaveVectorOptions()
-                save_options.driverName = 'ESRI Shapefile'
-                save_options.fileEncoding = "UTF-8"
-                transform_context = QgsProject.instance().transformContext()
-
-
-                QgsVectorFileWriter.writeAsVectorFormatV3(layer, r"{}".format(self.file_path.replace(extension, ".shp")), 
-                                                        transform_context, save_options)
-            else:
-                iface.messageBar().pushMessage("Error", "Extractor can't add layer", level=Qgis.Critical)
-
-
-
+        url = QUrl.fromLocalFile(self.file_path)
+        query = QUrlQuery()
+        separator = self.separator.currentData()
+        for name, value in (
+            ('type', 'csv'),
+            ('delimiter', '\\t' if separator == '\t' else separator),
+            ('xField', self.longitude.currentText()),
+            ('yField', self.latitude.currentText()),
+            ('decimalPoint', self.decimal.currentData()),
+            ('crs', self.projection.crs().authid()),
+            ('detectTypes', 'yes'),
+        ):
+            query.addQueryItem(name, value)
+        url.setQuery(query)
+        name = os.path.splitext(os.path.basename(self.file_path))[0]
+        layer = QgsVectorLayer(bytes(url.toEncoded()).decode(), name, 'delimitedtext')
+        if not layer.isValid() or layer.featureCount() == 0:
+            message(
+                self,
+                "Delimited text",
+                "No point could be read. Check the separator, the decimal "
+                "mark and the coordinate columns.",
+            )
+            return
+        path = os.path.join(tempfile.mkdtemp(prefix='extractor_'), name + '.gpkg')
+        options = QgsVectorFileWriter.SaveVectorOptions()
+        options.driverName = 'GPKG'
+        result = QgsVectorFileWriter.writeAsVectorFormatV3(
+            layer, path, QgsProject.instance().transformContext(), options
+        )
+        if result[0] != QgsVectorFileWriter.WriterError.NoError:
+            message(
+                self, "Delimited text", "The points could not be converted: {}".format(result[1])
+            )
+            return
+        QgsProject.instance().addMapLayer(layer)
+        self.output_path = path
+        self.accept()
