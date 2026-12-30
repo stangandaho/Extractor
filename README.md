@@ -39,20 +39,6 @@ Nodata pixels are excluded from the statistics. Polygons use the pixels whose ce
 
 Search the Earth Engine catalog, filter the images by area, date and cloud cover, and extract their values without downloading them. A Google account and a Cloud project registered for Earth Engine are required. See the [guide](docs/earth-engine.md).
 
-## Development
-
-Run the tests from the repository folder, which must be named `Extractor`:
-
-```bash
-QT_QPA_PLATFORM=offscreen python3 -m unittest test.test_extraction test.test_gee test.test_dialogs test.test_resources test.test_init
-```
-
-Build the plugin ZIP from the last commit:
-
-```bash
-git archive --prefix=Extractor/ -o Extractor.zip HEAD
-```
-
 ## Credits
 
 - Icons: [SVG Repo](https://www.svgrepo.com/), GNU GPL license

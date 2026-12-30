@@ -48,13 +48,3 @@ If the Earth Engine Python tools are already connected on the computer, **Use th
 ## Privacy
 
 Extractor only asks for read access to Earth Engine. The access is stored in the encrypted QGIS authentication database, and **... > Disconnect** removes it. Geometries are sent to Google for the computation, attributes are not.
-
-## Maintenance
-
-Update the dataset list before a release:
-
-```bash
-python3 scripts/update_catalog.py
-```
-
-To remove the code to paste, add a verified *Desktop app* OAuth client as `src/gee/oauth_client.json`.
