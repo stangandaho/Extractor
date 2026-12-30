@@ -13,7 +13,7 @@ from urllib.parse import parse_qs, quote, urlencode, urlsplit
 from .network import NetworkError, http
 
 AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth'
-TOKEN_URL = 'https://oauth2.googleapis.com/token'
+OAUTH_URL = 'https://oauth2.googleapis.com/token'
 REVOKE_URL = 'https://oauth2.googleapis.com/revoke'
 SCOPE = 'https://www.googleapis.com/auth/earthengine.readonly'
 SCOPES = 'openid email ' + SCOPE
@@ -198,7 +198,9 @@ def saved_login():
 class Account:
     """Tokens of the connected Google account."""
 
-    def __init__(self, client_id='', client_secret='', refresh_token='', email='', request=http):
+    def __init__(
+        self, client_id='', client_secret=None, refresh_token=None, email='', request=http
+    ):
         self.client_id = client_id
         self.client_secret = client_secret
         self.refresh_token = refresh_token
@@ -208,7 +210,7 @@ class Account:
         number = client_id.split('-')[0]
         self.project = number if number.isdigit() else ''
         self._request = request
-        self._access_token = ''
+        self._access_token = None
         self._expires = 0
 
     @property
@@ -216,11 +218,11 @@ class Account:
         return bool(self.refresh_token)
 
     def _token(self, **fields):
-        fields.update(client_id=self.client_id, client_secret=self.client_secret)
+        fields.update(client_id=self.client_id, client_secret=self.client_secret or '')
         try:
             status, body = self._request(
                 'POST',
-                TOKEN_URL,
+                OAUTH_URL,
                 urlencode(fields).encode(),
                 {'Content-Type': 'application/x-www-form-urlencoded'},
             )
@@ -236,7 +238,7 @@ class Account:
                     "This code is not valid, or was already used. Click Connect to start again."
                 )
             if answer.get('error') == 'invalid_grant':
-                self.refresh_token = ''
+                self.refresh_token = None
                 raise AuthError("Your Google session has expired, please connect again")
             raise AuthError(
                 "Google sign-in failed: {}".format(
@@ -259,7 +261,7 @@ class Account:
             code_verifier=verifier,
             redirect_uri=redirect,
         )
-        self.refresh_token = answer.get('refresh_token', '')
+        self.refresh_token = answer.get('refresh_token')
         if not self.refresh_token:
             raise AuthError("Google did not return a lasting access, please try again")
         self.email = _email(answer.get('id_token'))
@@ -272,8 +274,8 @@ class Account:
         return self._access_token
 
     def sign_out(self):
-        token, self.refresh_token = self.refresh_token, ''
-        self.email, self._access_token, self._expires = '', '', 0
+        token, self.refresh_token = self.refresh_token, None
+        self.email, self._access_token, self._expires = '', None, 0
         return token
 
 

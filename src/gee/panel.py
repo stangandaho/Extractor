@@ -48,7 +48,7 @@ from .client import EarthEngine, asset_id
 from .network import http
 
 SETTINGS = 'Extractor/gee/'
-AUTH_KEY = 'extractor_gee_login'
+LOGIN_SETTING = 'extractor_gee_login'
 HELP_URL = 'https://github.com/stangandaho/Extractor/blob/main/docs/earth-engine.md'
 MAX_DATASETS = 100
 DATA = Qt.ItemDataRole.UserRole
@@ -275,9 +275,9 @@ class EarthEnginePanel(QWidget):
 
     def restore_account(self):
         manager = QgsApplication.authManager()
-        if manager.existsAuthSetting(AUTH_KEY):
+        if manager.existsAuthSetting(LOGIN_SETTING):
             try:  # may ask the master password of QGIS
-                saved = json.loads(str(manager.authSetting(AUTH_KEY, '', True)))
+                saved = json.loads(str(manager.authSetting(LOGIN_SETTING, '', True)))
                 self.account = auth.Account(
                     saved['client_id'],
                     saved['client_secret'],
@@ -375,7 +375,7 @@ class EarthEnginePanel(QWidget):
         self.update_account()
         manager = QgsApplication.authManager()
         if not manager.storeAuthSetting(
-            AUTH_KEY,
+            LOGIN_SETTING,
             json.dumps(
                 {
                     'client_id': account.client_id,
@@ -398,7 +398,7 @@ class EarthEnginePanel(QWidget):
     def disconnect_google(self):
         shared, token = self.account.shared, self.account.sign_out()
         self.attempt = None
-        QgsApplication.authManager().removeAuthSetting(AUTH_KEY)
+        QgsApplication.authManager().removeAuthSetting(LOGIN_SETTING)
         self.set_project('')
         self.update_account()
         if token and not shared:

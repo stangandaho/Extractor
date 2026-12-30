@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 """Search in the Earth Engine public catalog."""
 
-import json
+import csv
 import os
 
-INDEX = os.path.join(os.path.dirname(__file__), 'datasets.json')
+INDEX = os.path.join(os.path.dirname(__file__), 'datasets.csv')
 CLOUD_PROPERTIES = (
     'CLOUDY_PIXEL_PERCENTAGE',
     'CLOUD_COVER',
@@ -37,8 +37,8 @@ POPULAR = (
 
 
 def load():
-    with open(INDEX, encoding='utf-8') as source:
-        return json.load(source)
+    with open(INDEX, encoding='utf-8', newline='') as source:
+        return list(csv.DictReader(source))
 
 
 def _has(text, word):
