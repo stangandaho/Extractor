@@ -17,7 +17,7 @@ In QGIS, open **Plugins > Manage and Install Plugins**, search for `Extractor` a
 1. Choose **Single** (one raster) or **Multiple** (a folder of rasters).
 2. Choose **Locally** or **Google Earth Engine**.
 3. Choose the vector type, the vector file and the field that identifies the features.
-4. Choose the raster file or folder, and the band.
+4. Choose the raster file or folder, and the band if there are several.
 5. For lines and polygons, choose the statistics.
 6. Click **Extract**, then **Save** to export the table as CSV or TXT.
 

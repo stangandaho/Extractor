@@ -51,6 +51,26 @@ def list_rasters(folder):
     ]
 
 
+def band_count(path):
+    """Bands of a raster, or of the first readable raster of a folder."""
+    try:
+        paths = list_rasters(path) if os.path.isdir(path) else [path]
+    except OSError:
+        return 0
+    gdal.PushErrorHandler('CPLQuietErrorHandler')
+    try:
+        for name in filter(None, paths):
+            try:
+                dataset = gdal.Open(name)
+            except RuntimeError:
+                continue
+            if dataset is not None and dataset.RasterCount:
+                return dataset.RasterCount
+    finally:
+        gdal.PopErrorHandler()
+    return 0
+
+
 def _traditional(srs):
     """Copy of srs in x, y order."""
     srs = srs.Clone()

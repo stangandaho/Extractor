@@ -41,7 +41,7 @@ from qgis.PyQt.QtGui import QColor, QPalette
 from .src import fonts
 from .src.AddDelim import Delim
 from .src.DialogMessage import confirm, icon, message, report_skipped
-from .src.extraction import STATS, ExtractionError, extract, list_rasters
+from .src.extraction import STATS, ExtractionError, band_count, extract, list_rasters
 from .src.gee.expressions import REDUCERS
 from .src.gee.panel import EarthEnginePanel
 from .src.PandasModel import PandasModel
@@ -77,6 +77,8 @@ class ExtractorDialog(QtWidgets.QDialog, FORM_CLASS):
             check.setPalette(QPalette(QColor(203, 203, 203)))
         self.SingleRasterCheck.toggled.connect(self.raster_mode_changed)
         self.MultipleRasterCheck.toggled.connect(self.raster_mode_changed)
+        self.PathToFile.fileChanged.connect(self.raster_changed)
+        self.raster_changed('')
         self.PathToVectorFile.setStorageMode(QgsFileWidget.StorageMode.GetFile)
         self.PathToVectorFile.fileChanged.connect(self.vector_changed)
         self.VectorType.currentIndexChanged.connect(self.update_options)
@@ -160,6 +162,7 @@ class ExtractorDialog(QtWidgets.QDialog, FORM_CLASS):
             if multiple
             else QgsFileWidget.StorageMode.GetFile
         )
+        self.RasterLabel.setText("Raster folder:" if multiple else "Raster file:")
         if self.earth_engine is not None:
             self.earth_engine.set_multiple(multiple)
         self.PathToFile.setDialogTitle(
@@ -177,10 +180,20 @@ class ExtractorDialog(QtWidgets.QDialog, FORM_CLASS):
         self.VectorType.setVisible(chosen)
         for widget in (self.VectorLabel, self.PathToVectorFile, self.FieldName):
             widget.setVisible(chosen and family is not None)
+        labels = (self.VectorLabel, self.RasterLabel)
+        width = max(label.sizeHint().width() for label in labels)
+        for label in labels:
+            label.setMinimumWidth(0 if self.online() else width)
         self.WholeOrStat.setVisible(
             chosen and family in ('Line', 'Polygon') and self.pixels_allowed()
         )
         self.StatsChoice.setVisible(chosen and self.with_stats())
+
+    def raster_changed(self, path):
+        count = band_count(path)
+        self.RasterBand.setMaximum(max(1, count))
+        for widget in (self.bandLabel, self.RasterBand):
+            widget.setVisible(count > 1)
 
     def vector_changed(self, path):
         self.FieldName.clear()

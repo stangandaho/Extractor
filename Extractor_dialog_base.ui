@@ -386,38 +386,49 @@ padding: 3px 0px 3px 6px
                    <number>0</number>
                   </property>
                   <item>
-                   <widget class="QgsFileWidget" name="PathToFile">
-                    <property name="enabled">
-                     <bool>true</bool>
-                    </property>
-                    <property name="minimumSize">
-                     <size>
-                      <width>300</width>
-                      <height>35</height>
-                     </size>
-                    </property>
-                    <property name="toolTip">
-                     <string>Relevant path to a single raster file or a folder containing multiple raster</string>
-                    </property>
-                    <property name="fileWidgetButtonVisible">
-                     <bool>true</bool>
-                    </property>
-                    <property name="useLink">
-                     <bool>false</bool>
-                    </property>
-                    <property name="fullUrl">
-                     <bool>false</bool>
-                    </property>
-                    <property name="dialogTitle">
-                     <string>Select a single raster</string>
-                    </property>
-                    <property name="filter">
-                     <string>GeoTIFF (*.tif *.tiff *.TIF *.TIFF);;All files (*)</string>
-                    </property>
-                    <property name="storageMode">
-                     <enum>QgsFileWidget::GetDirectory</enum>
-                    </property>
-                   </widget>
+                   <layout class="QHBoxLayout" name="rasterLayout">
+                    <item>
+                     <widget class="QLabel" name="RasterLabel">
+                      <property name="text">
+                       <string>Raster file:</string>
+                      </property>
+                     </widget>
+                    </item>
+                    <item>
+                     <widget class="QgsFileWidget" name="PathToFile">
+                      <property name="enabled">
+                       <bool>true</bool>
+                      </property>
+                      <property name="minimumSize">
+                       <size>
+                        <width>200</width>
+                        <height>35</height>
+                       </size>
+                      </property>
+                      <property name="toolTip">
+                       <string>Relevant path to a single raster file or a folder containing multiple raster</string>
+                      </property>
+                      <property name="fileWidgetButtonVisible">
+                       <bool>true</bool>
+                      </property>
+                      <property name="useLink">
+                       <bool>false</bool>
+                      </property>
+                      <property name="fullUrl">
+                       <bool>false</bool>
+                      </property>
+                      <property name="dialogTitle">
+                       <string>Select a single raster</string>
+                      </property>
+                      <property name="filter">
+                       <string>GeoTIFF (*.tif *.tiff *.TIF *.TIFF);;All files (*)</string>
+                      </property>
+                      <property name="storageMode">
+                       <enum>QgsFileWidget::GetDirectory</enum>
+                      </property>
+                     </widget>
+                    </item>
+                   </layout>
                   </item>
                   <item>
                    <layout class="QHBoxLayout" name="bandLayout">
