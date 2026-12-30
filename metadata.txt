@@ -7,7 +7,7 @@ name=Extractor
 qgisMinimumVersion=3.20
 qgisMaximumVersion=4.99
 description=Extractor allows for the extraction of data from raster images based on point, line, and polygon vectors and the application of zonal statistics. Its usefulness lies in its ability to work with a range of raster sources, making it ideal for time series analysis and landscape studies.
-version=2.0.1
+version=2.0
 author=Stanislas Mahussi GANDAHO
 email=gandahostanmah@gmail.com
 
@@ -24,9 +24,6 @@ hasProcessingProvider=no
 # Uncomment the following line and add your changelog:
 
 changelog=
-
-        2.0.1
-        - Pass the security scan of the QGIS plugin repository
 
         2.0
         - Support QGIS 4 (Qt6)
